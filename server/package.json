@@ -1,0 +1,12 @@
+{
+  "name": "mini-survival-server",
+  "version": "1.0.0",
+  "description": "Lightweight WebSocket multiplayer server for The Long Rain (Mini Survival)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

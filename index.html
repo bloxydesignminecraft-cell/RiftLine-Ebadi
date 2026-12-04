@@ -1,0 +1,61 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Long Rain — Mini Survival</title>
+  <link rel="stylesheet" href="./css/style.css?v=6" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas" tabindex="0" aria-label="The Long Rain game canvas"></canvas>
+
+    <div id="hud-overlay">
+      <div class="hud-top">
+        <div class="hud-stats pixel-panel">
+          <div id="hud-hearts" class="stat-row" aria-label="Health"></div>
+          <div id="hud-hunger" class="stat-row" aria-label="Hunger"></div>
+        </div>
+
+        <div class="hud-info pixel-panel">
+          <div id="hud-clock" class="hud-clock">☀ Day 1 • 06:43</div>
+          <div id="hud-biome" class="hud-biome">Whisper Forest</div>
+          <button id="net-btn" type="button" class="net-btn">● Offline (Play Online)</button>
+        </div>
+      </div>
+
+      <div id="net-modal" class="net-modal pixel-panel hidden">
+        <div class="net-title">Online Multiplayer</div>
+        <label>Name <input id="net-name" type="text" maxlength="16" /></label>
+        <label>Room <input id="net-room" type="text" maxlength="24" value="global" /></label>
+        <label>Server <input id="net-url" type="text" placeholder="wss://your-app.onrender.com" /></label>
+        <div class="net-actions">
+          <button id="net-connect" type="button">Connect</button>
+          <button id="net-close" type="button">Close</button>
+        </div>
+      </div>
+
+      <div id="hud-debug" class="hud-debug pixel-panel hidden"></div>
+
+      <div id="touch-controls" class="touch-controls hidden">
+        <div id="touch-stick" class="touch-stick">
+          <div id="touch-knob" class="touch-knob"></div>
+        </div>
+        <div class="touch-buttons">
+          <button id="touch-sprint" type="button" class="touch-btn small">RUN</button>
+          <button id="touch-hit" type="button" class="touch-btn">USE</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div id="hud-hotbar" class="hotbar pixel-panel" aria-label="Hotbar"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=6"></script>
+</body>
+</html>
+
+
+
