@@ -28,7 +28,7 @@ export class NetworkClient {
     if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
       return 'ws://localhost:8081';
     }
-    return '';
+    return 'wss://mini-survival-ws.onrender.com';
   }
 
   connect(url, name, room, player) {
