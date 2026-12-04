@@ -14,6 +14,12 @@ export class NetworkClient {
     this.remotePlayers = new Map(); // id -> { id, name, x, y, tx, ty, dir, moving, swinging, walkTimer }
     this.pendingDeltas = [];
     this.sendTimer = 0;
+    this.pingTimer = 0;
+    this.lastSent = null;
+    this.lastPlayer = null;
+    this.manualDisconnect = false;
+    this.reconnectAttempts = 0;
+    this.reconnectTimer = null;
 
     this.onStatusChange = null;
     this.onObjectHit = null;
@@ -33,10 +39,15 @@ export class NetworkClient {
 
   connect(url, name, room, player) {
     if (!url) return;
-    this.disconnect();
+    this._clearReconnect();
+    this.manualDisconnect = false;
+    this._closeSocketOnly();
+
     this.serverUrl = url.trim();
     this.name = (name || this.name).trim().slice(0, 16);
     this.room = (room || 'global').trim().slice(0, 24);
+    this.lastPlayer = player;
+    this.lastSent = null;
 
     localStorage.setItem('tlr_server', this.serverUrl);
     localStorage.setItem('tlr_name', this.name);
@@ -50,20 +61,24 @@ export class NetworkClient {
     } catch {
       this.connecting = false;
       this._emitStatus();
+      this._scheduleReconnect();
       return;
     }
 
     this.ws.onopen = () => {
       this.connecting = false;
       this.connected = true;
+      this.reconnectAttempts = 0;
+      this.pingTimer = 0;
       this._emitStatus();
+      const p = this.lastPlayer || player;
       this._send({
         type: 'join',
         name: this.name,
         room: this.room,
-        x: player.x,
-        y: player.y,
-        dir: player.dir,
+        x: p.x,
+        y: p.y,
+        dir: p.dir,
       });
     };
 
@@ -83,6 +98,9 @@ export class NetworkClient {
       this.localId = null;
       this.remotePlayers.clear();
       this._emitStatus();
+      if (!this.manualDisconnect) {
+        this._scheduleReconnect();
+      }
     };
 
     this.ws.onerror = () => {
@@ -91,9 +109,29 @@ export class NetworkClient {
     };
   }
 
-  disconnect() {
+  _clearReconnect() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  _scheduleReconnect() {
+    if (this.manualDisconnect || this.reconnectTimer || !this.serverUrl || !this.lastPlayer) return;
+    const delay = Math.min(5000, 1200 * Math.pow(1.5, this.reconnectAttempts));
+    this.reconnectAttempts += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.manualDisconnect && !this.connected && !this.connecting) {
+        this.connect(this.serverUrl, this.name, this.room, this.lastPlayer);
+      }
+    }, delay);
+  }
+
+  _closeSocketOnly() {
     if (this.ws) {
       this.ws.onclose = null;
+      this.ws.onerror = null;
       this.ws.close();
       this.ws = null;
     }
@@ -101,6 +139,12 @@ export class NetworkClient {
     this.connecting = false;
     this.localId = null;
     this.remotePlayers.clear();
+  }
+
+  disconnect() {
+    this.manualDisconnect = true;
+    this._clearReconnect();
+    this._closeSocketOnly();
     this._emitStatus();
   }
 
@@ -115,7 +159,7 @@ export class NetworkClient {
   }
 
   _send(obj) {
-    if (this.ws && this.ws.readyState === 1) {
+    if (this.ws && this.ws.readyState === 1 && this.ws.bufferedAmount < 32768) {
       this.ws.send(JSON.stringify(obj));
     }
   }
@@ -144,6 +188,17 @@ export class NetworkClient {
     } else if (msg.type === 'player_leave') {
       this.remotePlayers.delete(msg.id);
       this._emitStatus();
+    } else if (msg.type === 'p_move') {
+      if (msg.id && msg.id !== this.localId) {
+        const existing = this.remotePlayers.get(msg.id);
+        if (existing) {
+          existing.tx = msg.x;
+          existing.ty = msg.y;
+          existing.dir = msg.dir;
+          existing.moving = msg.moving;
+          existing.swinging = msg.swinging;
+        }
+      }
     } else if (msg.type === 'state') {
       if (this.onTimeSync) this.onTimeSync(msg.day, msg.time);
       const seen = new Set();
@@ -187,8 +242,9 @@ export class NetworkClient {
   }
 
   update(dt, player) {
+    this.lastPlayer = player;
     // Interpolate remote players
-    const lerp = 1 - Math.exp(-15 * dt);
+    const lerp = 1 - Math.exp(-18 * dt);
     for (const rp of this.remotePlayers.values()) {
       rp.x += (rp.tx - rp.x) * lerp;
       rp.y += (rp.ty - rp.y) * lerp;
@@ -197,17 +253,39 @@ export class NetworkClient {
     }
 
     if (!this.connected) return;
+
+    // Client-side keepalive ping every 10s
+    this.pingTimer += dt;
+    if (this.pingTimer >= 10) {
+      this.pingTimer = 0;
+      this._send({ type: 'ping', t: Date.now() });
+    }
+
     this.sendTimer += dt;
     if (this.sendTimer >= 0.05) {
-      this.sendTimer = 0;
-      this._send({
-        type: 'move',
-        x: Math.round(player.x * 10) / 10,
-        y: Math.round(player.y * 10) / 10,
-        dir: player.dir,
-        moving: player.moving,
-        swinging: player.swingTimer > 0,
-      });
+      const rx = Math.round(player.x * 10) / 10;
+      const ry = Math.round(player.y * 10) / 10;
+      const swinging = player.swingTimer > 0;
+      const changed =
+        !this.lastSent ||
+        this.lastSent.x !== rx ||
+        this.lastSent.y !== ry ||
+        this.lastSent.dir !== player.dir ||
+        this.lastSent.moving !== player.moving ||
+        this.lastSent.swinging !== swinging;
+
+      if (changed) {
+        this.sendTimer = 0;
+        this.lastSent = { x: rx, y: ry, dir: player.dir, moving: player.moving, swinging };
+        this._send({
+          type: 'move',
+          x: rx,
+          y: ry,
+          dir: player.dir,
+          moving: player.moving,
+          swinging,
+        });
+      }
     }
   }
 
@@ -239,6 +317,19 @@ export class NetworkClient {
     const frameIdx = rp.moving ? (Math.floor(rp.walkTimer) % 2 === 0 ? 1 : 2) : 0;
     const dirSet = sprites.player[rp.dir] || sprites.player.down;
     ctx.drawImage(dirSet[frameIdx], drawX, drawY);
+
+    if (rp.swinging) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 240, 180, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      const sx = Math.round(rp.x - camX);
+      const sy = Math.round(rp.y - 8 - camY);
+      const ang = rp.dir === 'left' ? Math.PI : rp.dir === 'up' ? -Math.PI / 2 : rp.dir === 'down' ? Math.PI / 2 : 0;
+      ctx.arc(sx, sy, 10, ang - 0.7, ang + 0.7);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Nameplate
     ctx.save();

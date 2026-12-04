@@ -7,7 +7,7 @@ import { Player } from './player.js?v=6';
 import { DayNightCycle } from './daynight.js?v=6';
 import { HUD } from './ui/hud.js?v=6';
 import { EffectsManager } from './effects.js?v=6';
-import { NetworkClient } from './net.js?v=6';
+import { NetworkClient } from './net.js?v=7';
 import { TouchControls } from './touch.js?v=6';
 
 const FIXED_DT = 1 / 60;
