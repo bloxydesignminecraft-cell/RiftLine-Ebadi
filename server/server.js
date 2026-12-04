@@ -69,14 +69,29 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'join') {
       currentRoom = getRoom(msg.room);
+      const clientId = msg.clientId ? String(msg.clientId).slice(0, 64) : null;
+
+      // Deduplicate: if this tab/clientId already exists in the room, remove the stale session immediately
+      if (clientId) {
+        for (const [oldId, oldP] of currentRoom.players.entries()) {
+          if (oldP.clientId === clientId) {
+            currentRoom.players.delete(oldId);
+            broadcast(currentRoom, { type: 'player_leave', id: oldId }, id);
+            try { oldP.ws.terminate(); } catch {}
+          }
+        }
+      }
+
       const player = {
         id,
+        clientId,
         name: String(msg.name || `Traveler ${id}`).slice(0, 16),
         x: Number(msg.x) || 3072,
         y: Number(msg.y) || 3072,
         dir: msg.dir || 'down',
         moving: false,
         swinging: false,
+        lastSeen: Date.now(),
         ws,
       };
       currentRoom.players.set(id, player);
@@ -100,6 +115,7 @@ wss.on('connection', (ws) => {
     if (!currentRoom) return;
     const p = currentRoom.players.get(id);
     if (!p) return;
+    p.lastSeen = Date.now();
 
     if (msg.type === 'ping') {
       sendSafe(ws, JSON.stringify({ type: 'pong', t: msg.t }));
@@ -195,17 +211,19 @@ setInterval(() => {
   }
 }, 1000);
 
-// Keepalive ping every 15s to detect dead sockets and prevent proxy idle drops
+// Prune stale/disconnected players every 3s if no heartbeat/activity for 10s
 setInterval(() => {
-  for (const ws of wss.clients) {
-    if (ws.isAlive === false) {
-      ws.terminate();
-      continue;
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    for (const [pid, p] of room.players.entries()) {
+      if (now - p.lastSeen > 10000 || p.ws.readyState > 1) {
+        room.players.delete(pid);
+        broadcast(room, { type: 'player_leave', id: pid });
+        try { p.ws.terminate(); } catch {}
+      }
     }
-    ws.isAlive = false;
-    ws.ping();
   }
-}, 15000);
+}, 3000);
 
 server.listen(PORT, () => {
   console.log(`Mini Survival multiplayer server listening on port ${PORT}`);

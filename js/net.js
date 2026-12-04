@@ -7,6 +7,7 @@ export class NetworkClient {
     this.connected = false;
     this.connecting = false;
     this.localId = null;
+    this.clientId = this._getOrCreateClientId();
     this.room = localStorage.getItem('tlr_room') || 'global';
     this.name = localStorage.getItem('tlr_name') || `Player${Math.floor(100 + Math.random() * 899)}`;
     this.serverUrl = this._defaultServerUrl();
@@ -14,7 +15,7 @@ export class NetworkClient {
     this.remotePlayers = new Map(); // id -> { id, name, x, y, tx, ty, dir, moving, swinging, walkTimer }
     this.pendingDeltas = [];
     this.sendTimer = 0;
-    this.pingTimer = 0;
+    this.pingInterval = null;
     this.lastSent = null;
     this.lastPlayer = null;
     this.manualDisconnect = false;
@@ -24,6 +25,17 @@ export class NetworkClient {
     this.onStatusChange = null;
     this.onObjectHit = null;
     this.onTimeSync = null;
+
+    window.addEventListener('pagehide', () => this.disconnect());
+  }
+
+  _getOrCreateClientId() {
+    let cid = sessionStorage.getItem('tlr_cid');
+    if (!cid) {
+      cid = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      sessionStorage.setItem('tlr_cid', cid);
+    }
+    return cid;
   }
 
   _defaultServerUrl() {
@@ -69,11 +81,12 @@ export class NetworkClient {
       this.connecting = false;
       this.connected = true;
       this.reconnectAttempts = 0;
-      this.pingTimer = 0;
+      this._startHeartbeat();
       this._emitStatus();
       const p = this.lastPlayer || player;
       this._send({
         type: 'join',
+        clientId: this.clientId,
         name: this.name,
         room: this.room,
         x: p.x,
@@ -128,7 +141,24 @@ export class NetworkClient {
     }, delay);
   }
 
+  _startHeartbeat() {
+    this._stopHeartbeat();
+    this.pingInterval = setInterval(() => {
+      if (this.connected) {
+        this._send({ type: 'ping', t: Date.now() });
+      }
+    }, 4000);
+  }
+
+  _stopHeartbeat() {
+    if (this.pingInterval) {
+      clearInterval(this.pingInterval);
+      this.pingInterval = null;
+    }
+  }
+
   _closeSocketOnly() {
+    this._stopHeartbeat();
     if (this.ws) {
       this.ws.onclose = null;
       this.ws.onerror = null;
@@ -172,6 +202,7 @@ export class NetworkClient {
   _handleMessage(msg) {
     if (msg.type === 'welcome') {
       this.localId = msg.id;
+      this.remotePlayers.clear();
       if (this.onTimeSync) this.onTimeSync(msg.day, msg.time);
       for (const p of msg.players || []) {
         if (p.id !== this.localId) this._upsertRemote(p);
@@ -253,13 +284,6 @@ export class NetworkClient {
     }
 
     if (!this.connected) return;
-
-    // Client-side keepalive ping every 10s
-    this.pingTimer += dt;
-    if (this.pingTimer >= 10) {
-      this.pingTimer = 0;
-      this._send({ type: 'ping', t: Date.now() });
-    }
 
     this.sendTimer += dt;
     if (this.sendTimer >= 0.05) {
