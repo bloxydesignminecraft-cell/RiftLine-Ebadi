@@ -65,6 +65,17 @@ const PREVENT_DEFAULT_CODES = new Set([
   'F3',
 ]);
 
+export const DEFAULT_KEYBINDS = {
+  up: 'KeyW',
+  down: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+  reload: 'KeyR',
+  interact: 'KeyE',
+  sprint: 'ShiftLeft',
+  inventory: 'KeyI',
+};
+
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
@@ -73,6 +84,7 @@ export class Input {
     this.justPressedActions = new Set();
     this.justPressedCodes = new Set();
     this.wheelDelta = 0;
+    this.keybinds = this._loadKeybinds();
 
     this.mouse = {
       x: 0,
@@ -81,11 +93,33 @@ export class Input {
       justPressedLeft: false,
       rightDown: false,
       moved: false,
+      activePointerId: null,
     };
     this.virtualMove = null;
+    this.onKeyCapture = null;
 
     this._bindEvents();
     this.focusCanvas();
+  }
+
+  _loadKeybinds() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('tlr_keybinds') || '{}');
+      return { ...DEFAULT_KEYBINDS, ...saved };
+    } catch {
+      return { ...DEFAULT_KEYBINDS };
+    }
+  }
+
+  setKeybind(action, code) {
+    if (!DEFAULT_KEYBINDS[action] || !code) return;
+    this.keybinds[action] = code;
+    localStorage.setItem('tlr_keybinds', JSON.stringify(this.keybinds));
+  }
+
+  resetKeybinds() {
+    this.keybinds = { ...DEFAULT_KEYBINDS };
+    localStorage.removeItem('tlr_keybinds');
   }
 
   focusCanvas() {
@@ -95,8 +129,11 @@ export class Input {
   }
 
   _resolveAction(e) {
-    if (e.code && CODE_TO_ACTION[e.code]) {
-      return CODE_TO_ACTION[e.code];
+    if (e.code) {
+      for (const [act, boundCode] of Object.entries(this.keybinds)) {
+        if (boundCode === e.code) return act;
+      }
+      if (CODE_TO_ACTION[e.code]) return CODE_TO_ACTION[e.code];
     }
     if (e.key && KEY_FALLBACK_TO_ACTION[e.key]) {
       return KEY_FALLBACK_TO_ACTION[e.key];
@@ -106,6 +143,13 @@ export class Input {
 
   _bindEvents() {
     window.addEventListener('keydown', (e) => {
+      if (this.onKeyCapture) {
+        e.preventDefault();
+        const cb = this.onKeyCapture;
+        this.onKeyCapture = null;
+        cb(e.code);
+        return;
+      }
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (PREVENT_DEFAULT_CODES.has(e.code) || PREVENT_DEFAULT_CODES.has(e.key)) {
         e.preventDefault();
@@ -149,7 +193,12 @@ export class Input {
 
     this.canvas.addEventListener('pointerdown', (e) => {
       this.focusCanvas();
-      if (e.button === 0) {
+      const rect = this.canvas.getBoundingClientRect();
+      this.mouse.x = e.clientX - rect.left;
+      this.mouse.y = e.clientY - rect.top;
+      this.mouse.moved = true;
+      if (e.button === 0 || e.pointerType === 'touch') {
+        this.mouse.activePointerId = e.pointerId;
         if (!this.mouse.leftDown) this.mouse.justPressedLeft = true;
         this.mouse.leftDown = true;
       }
@@ -157,11 +206,24 @@ export class Input {
     });
 
     window.addEventListener('pointerup', (e) => {
-      if (e.button === 0) this.mouse.leftDown = false;
+      if (e.pointerId === this.mouse.activePointerId || e.button === 0) {
+        this.mouse.leftDown = false;
+        this.mouse.activePointerId = null;
+      }
       if (e.button === 2) this.mouse.rightDown = false;
     });
 
+    window.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === this.mouse.activePointerId) {
+        this.mouse.leftDown = false;
+        this.mouse.activePointerId = null;
+      }
+    });
+
     this.canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' && this.mouse.activePointerId !== null && e.pointerId !== this.mouse.activePointerId) {
+        return;
+      }
       const rect = this.canvas.getBoundingClientRect();
       this.mouse.x = e.clientX - rect.left;
       this.mouse.y = e.clientY - rect.top;

@@ -134,13 +134,22 @@ export class CombatManager {
     this.explosions = [];
   }
 
-  fireWeapon(originX, originY, aimAngle, weaponId, ownerId = 'local', presetAngles = null) {
+  fireWeapon(originX, originY, aimAngle, weaponId, ownerId = 'local', presetAngles = null, audio = null, listener = null) {
     const def = WEAPONS[weaponId];
     if (!def) return null;
 
     if (def.category === 'throwable') {
       this.throwGrenade(originX, originY, aimAngle, def, ownerId);
+      if (audio) audio.play('weapon_draw', 0.45, 0.05);
       return { type: 'grenade', x: originX, y: originY, angle: aimAngle };
+    }
+
+    if (audio) {
+      if (ownerId === 'local') {
+        audio.playWeaponShot(weaponId, true);
+      } else if (listener) {
+        audio.playWeaponShot(weaponId, false, originX, originY, listener.x, listener.y);
+      }
     }
 
     const muzzleX = originX + Math.cos(aimAngle) * def.muzzleDist;
@@ -269,7 +278,7 @@ export class CombatManager {
     return null;
   }
 
-  update(dt, chunkManager, effects, camera, net = null, localPlayer = null) {
+  update(dt, chunkManager, effects, camera, net = null, localPlayer = null, audio = null, loot = null) {
     const remotePlayers = net ? net.remotePlayers : null;
 
     // 1. Update bullets
@@ -297,6 +306,10 @@ export class CombatManager {
             if (b.x >= rp.x - 9 && b.x <= rp.x + 9 && b.y >= rp.y - 21 && b.y <= rp.y + 2) {
               b.hitIds.add(rp.id);
               this.spawnImpact(b.x, b.y, 'blood');
+              if (audio) {
+                audio.play('hit_marker', 0.85, 0.03, 35);
+                audio.play('hit_flesh', 0.78, 0.05, 35);
+              }
               if (net) net.sendPlayerHit(rp.id, b.weaponId, b.damage);
               hitPlayer = true;
               if (!b.piercing) {
@@ -321,11 +334,31 @@ export class CombatManager {
           }
         }
 
+        // Breakable loot crates / chests hit by bullets
+        if (loot && b.ownerId === 'local') {
+          const hitLoot = loot.damageContainerAt(b.x, b.y, b.damage, effects, audio, net);
+          if (hitLoot && !b.hitIds.has(hitLoot.id)) {
+            b.hitIds.add(hitLoot.id);
+            this.spawnImpact(b.x, b.y, 'wood');
+            if (audio && localPlayer) {
+              audio.playAt('impact_dirt', b.x, b.y, localPlayer.x, localPlayer.y, 0.72, 340);
+            }
+            if (!b.piercing) {
+              remove = true;
+              break;
+            }
+          }
+        }
+
         const hitObj = this._findObjectHit(chunkManager, b.x, b.y);
         if (hitObj && !b.hitIds.has(hitObj.id)) {
           b.hitIds.add(hitObj.id);
           const kind = this._impactKindForObject(hitObj);
           this.spawnImpact(b.x, b.y, kind);
+          if (audio && localPlayer) {
+            const impSfx = kind === 'wood' ? 'impact_dirt' : 'impact_wall';
+            audio.playAt(impSfx, b.x, b.y, localPlayer.x, localPlayer.y, 0.78, 380);
+          }
 
           if (!hitObj.indestructible) {
             const prevType = hitObj.type;
@@ -342,7 +375,7 @@ export class CombatManager {
             }
           }
 
-          if (!b.piercing || hitObj.type === 'building' || hitObj.type === 'boulder') {
+          if (!b.piercing || hitObj.indestructible || hitObj.type === 'building' || hitObj.type === 'boulder') {
             remove = true;
             break;
           }
@@ -390,6 +423,9 @@ export class CombatManager {
 
       if (g.fuse <= 0) {
         this.spawnExplosion(g.x, g.y);
+        if (audio && localPlayer) {
+          audio.playAt('explosion', g.x, g.y, localPlayer.x, localPlayer.y, 1.45, 600);
+        }
         if (camera) camera.triggerShake(WEAPONS.grenade.shake, 0.25);
 
         // Splash damage to nearby destructible objects
@@ -410,6 +446,16 @@ export class CombatManager {
             }
           }
         }
+        // Break nearby loot crates with grenade splash
+        if (loot && g.ownerId === 'local') {
+          for (const c of loot.containers) {
+            if (c.opened) continue;
+            if (Math.hypot(c.cx - g.x, c.cy - g.y) <= g.radius) {
+              loot.openContainer(c, effects, audio, net, true);
+            }
+          }
+        }
+
         // Splash damage to living remote players (PvP)
         if (g.ownerId === 'local' && remotePlayers) {
           for (const rp of remotePlayers.values()) {

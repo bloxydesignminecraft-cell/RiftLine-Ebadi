@@ -1,6 +1,6 @@
 import { TILE_SIZE } from './world/biomes.js?v=9';
-import { PLAYER_CLASSES, getPlayerSprite, normalizeDir } from './sprites.js?v=11';
-import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=11';
+import { PLAYER_CLASSES, getPlayerSprite, normalizeDir } from './sprites.js?v=16';
+import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=16';
 
 const MAX_STACK = 64;
 const SINGLE_STACK = new Set(['wooden_axe', 'wooden_pickaxe', 'pistol', 'shotgun', 'ak_rifle', 'sniper']);
@@ -93,13 +93,18 @@ export class Player {
   }
 
   _initDefaultLoadout() {
+    // Every player spawns with ONLY a 9mm Pistol; advanced weapons & gear are looted from chests/crates!
+    this.hotbar.fill(null);
     this.hotbar[0] = { id: 'pistol', count: 1 };
-    this.hotbar[1] = { id: 'shotgun', count: 1 };
-    this.hotbar[2] = { id: 'ak_rifle', count: 1 };
-    this.hotbar[3] = { id: 'sniper', count: 1 };
-    this.hotbar[4] = { id: 'grenade', count: 5 };
-    this.hotbar[5] = { id: 'wooden_axe', count: 1 };
-    this.hotbar[6] = { id: 'wooden_pickaxe', count: 1 };
+    this.selectedSlot = 0;
+    for (const def of Object.values(WEAPONS)) {
+      if (def.category === 'gun') {
+        this.ammo[def.id] = {
+          mag: def.magSize,
+          reserve: def.id === 'pistol' ? 36 : def.magSize * 2,
+        };
+      }
+    }
   }
 
   respawn(x, y) {
@@ -111,14 +116,7 @@ export class Player {
     this.hitFlashTimer = 0;
     this.deathTimer = 0;
     this.cancelReload();
-    for (const def of Object.values(WEAPONS)) {
-      if (def.category === 'gun') {
-        this.ammo[def.id] = { mag: def.magSize, reserve: def.startReserve };
-      }
-    }
-    if (!this.hotbar[4]) {
-      this.hotbar[4] = { id: 'grenade', count: 5 };
-    }
+    this._initDefaultLoadout();
   }
 
   cycleClass() {
@@ -173,7 +171,7 @@ export class Player {
     this.reloadWeaponId = null;
   }
 
-  startReload() {
+  startReload(audio = null) {
     const w = this.getHeldWeapon();
     if (!w || w.category !== 'gun' || this.reloading) return false;
     const st = this.ammo[w.id];
@@ -183,6 +181,7 @@ export class Player {
     this.reloadWeaponId = w.id;
     this.reloadDuration = w.reloadTime;
     this.reloadTimer = w.reloadTime;
+    if (audio) audio.play('reload_full', 0.92, 0.03, 120);
     return true;
   }
 
@@ -199,7 +198,7 @@ export class Player {
     this.cancelReload();
   }
 
-  tryFire(combat, camera, effects) {
+  tryFire(combat, camera, effects, audio = null) {
     const w = this.getHeldWeapon();
     if (!w || this.fireCooldown > 0 || this.reloading) return null;
 
@@ -207,7 +206,7 @@ export class Player {
       const slot = this.getHeldItem();
       if (!slot || slot.count <= 0) return null;
       const pivot = this.getWeaponPivot();
-      const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local');
+      const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local', null, audio, this);
       slot.count -= 1;
       if (slot.count <= 0) this.hotbar[this.selectedSlot] = null;
       this.fireCooldown = w.fireRate;
@@ -217,8 +216,9 @@ export class Player {
 
     const st = this.ammo[w.id];
     if (!st || st.mag <= 0) {
+      if (audio) audio.play('dry_fire', 0.85, 0.04, 140);
       if (st && st.reserve > 0) {
-        this.startReload();
+        this.startReload(audio);
       } else if (effects) {
         effects.spawnFloatingText(this.x, this.y - 24, 'OUT OF AMMO', '#e67e73');
         this.fireCooldown = 0.35;
@@ -232,12 +232,12 @@ export class Player {
     this.shootAnimTimer = 0.11;
 
     const pivot = this.getWeaponPivot();
-    const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local');
+    const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local', null, audio, this);
     if (camera) camera.triggerShake(w.shake, 0.08);
 
     // Auto-reload when mag hits 0 and reserve remains
     if (st.mag === 0 && st.reserve > 0) {
-      this.startReload();
+      this.startReload(audio);
     }
     return res;
   }

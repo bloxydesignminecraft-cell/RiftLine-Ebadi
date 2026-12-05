@@ -1,5 +1,5 @@
-import { PLAYER_CLASSES, getPlayerSprite } from './sprites.js?v=11';
-import { dir8ToVector } from './player.js?v=11';
+import { PLAYER_CLASSES, getPlayerSprite } from './sprites.js?v=16';
+import { dir8ToVector } from './player.js?v=16';
 
 /**
  * Lightweight WebSocket multiplayer client + PvP sync + remote player interpolation & rendering.
@@ -33,6 +33,7 @@ export class NetworkClient {
     this.onPlayerDamaged = null;
     this.onPlayerKilled = null;
     this.onPlayerRespawn = null;
+    this.onLootOpen = null;
 
     window.addEventListener('pagehide', () => this.disconnect());
   }
@@ -234,6 +235,11 @@ export class NetworkClient {
     this._send({ type: 'respawn', x: Math.round(x), y: Math.round(y) });
   }
 
+  sendLootOpen(containerId) {
+    if (!this.connected) return;
+    this._send({ type: 'loot_open', containerId });
+  }
+
   _handleMessage(msg) {
     if (msg.type === 'pong') {
       if (msg.t) this.pingMs = Math.max(0, Date.now() - msg.t);
@@ -336,6 +342,8 @@ export class NetworkClient {
       this._emitStatus();
     } else if (msg.type === 'obj_hit') {
       if (this.onObjectHit) this.onObjectHit(msg);
+    } else if (msg.type === 'loot_open') {
+      if (this.onLootOpen) this.onLootOpen(msg.containerId);
     }
   }
 

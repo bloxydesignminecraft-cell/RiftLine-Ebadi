@@ -1,15 +1,19 @@
-﻿import { createSpriteAtlas } from './sprites.js?v=11';
+﻿import { createSpriteAtlas, getItemIcon } from './sprites.js?v=16';
 import { Camera } from './camera.js?v=9';
-import { Input } from './input.js?v=10';
+import { Input } from './input.js?v=17';
 import { BIOME, TILE_SIZE, WORLD_TILES, findSafeSpawn, sampleWorldTile } from './world/biomes.js?v=9';
 import { ChunkManager, WORLD_PX } from './world/chunks.js?v=9';
-import { Player } from './player.js?v=11';
+import { Player } from './player.js?v=16';
 import { DayNightCycle } from './daynight.js?v=9';
-import { HUD } from './ui/hud.js?v=11';
-import { EffectsManager } from './effects.js?v=11';
-import { NetworkClient } from './net.js?v=11';
-import { TouchControls } from './touch.js?v=9';
-import { CombatManager } from './weapons.js?v=11';
+import { HUD } from './ui/hud.js?v=18';
+import { EffectsManager } from './effects.js?v=16';
+import { NetworkClient } from './net.js?v=16';
+import { TouchControls } from './touch.js?v=17';
+import { CombatManager } from './weapons.js?v=16';
+import { MainMenu } from './ui/menu.js?v=16';
+import { CustomMapManager } from './world/custom_map.js?v=17';
+import { AudioManager } from './audio.js?v=17';
+import { LootManager } from './loot.js?v=16';
 
 const FIXED_DT = 1 / 60;
 
@@ -36,23 +40,31 @@ export class Game {
     this.hud = new HUD(this.sprites);
     this.effects = new EffectsManager();
     this.combat = new CombatManager();
+    this.loot = new LootManager();
+    this.audio = new AudioManager();
     this.net = new NetworkClient();
     this.touch = new TouchControls(this.input);
-    this.onPickupSound = null; // Audio hook (Stage E)
+    this.onPickupSound = () => this.audio.play('pickup', 0.55, 0.05);
 
     this.animTime = 0;
     this.lastTimestamp = 0;
     this._accumulator = 0;
-    this.rainDrops = this._initRain(90);
+    this.rainDrops = this._initRain(120);
+    this.rainIntensity = 0.6;
     this._lightningFlash = 0;
     this._lightningCooldown = 14 + Math.random() * 18;
     this._respawnRemaining = 0;
+    this._stepTimer = 0;
+    this._heartbeatTimer = 0;
     this._debugBiomeIndex = 0;
+    this.pauseOpen = false;
+    this.inventoryOpen = false;
     this.targetTile = null;
     this.targetObject = null;
 
     this._bindUIEvents();
     this._bindNetworkEvents();
+    this.menu = new MainMenu(this);
     window.__game = this;
   }
 
@@ -92,18 +104,25 @@ export class Game {
       this.chunkManager.applyNetworkState(msg.tx, msg.ty, msg.state, this.effects);
     };
 
+    this.net.onLootOpen = (containerId) => {
+      this.loot.applyNetworkOpen(containerId);
+    };
+
     this.net.onRemoteShoot = (msg) => {
-      this.combat.fireWeapon(msg.x, msg.y, msg.angle, msg.weaponId, msg.id, msg.angles || null);
+      this.combat.fireWeapon(msg.x, msg.y, msg.angle, msg.weaponId, msg.id, msg.angles || null, this.audio, this.player);
     };
 
     this.net.onPlayerDamaged = (msg) => {
       if (msg.id === this.net.localId) {
+        const hadArmor = this.player.armor > 0;
         this.player.health = msg.hp;
         this.player.armor = msg.armor;
         this.player.hitFlashTimer = 0.2;
         this.camera.triggerShake(2.4, 0.14);
         this.combat.spawnImpact(this.player.x, this.player.y - 10, 'blood');
         this.effects.spawnFloatingText(this.player.x, this.player.y - 24, `-${msg.dmg}`, '#ff5c5c');
+        if (hadArmor) this.audio.play('armor_hit', 0.6, 0.04, 60);
+        this.audio.playRandom(['player_hurt_1', 'player_hurt_2'], 0.65, 0.05, 80);
       } else {
         const rp = this.net.remotePlayers.get(msg.id);
         if (rp) {
@@ -117,6 +136,7 @@ export class Game {
       if (msg.killerId === this.net.localId) {
         this.player.kills = msg.killerKills ?? (this.player.kills + 1);
         this.effects.spawnFloatingText(this.player.x, this.player.y - 28, `ELIMINATED ${msg.victimName}!`, '#9be38d');
+        this.audio.play('kill_confirm', 0.72, 0.02);
       }
       if (msg.victimId === this.net.localId) {
         this.player.alive = false;
@@ -124,9 +144,15 @@ export class Game {
         this.player.deathTimer = 0;
         this.player.deaths = msg.victimDeaths ?? (this.player.deaths + 1);
         this.player.cancelReload();
-        this._respawnRemaining = (msg.respawnMs || 4000) / 1000;
+        this._respawnRemaining = (msg.respawnMs || 5000) / 1000;
         this.hud.showDeathScreen(msg.killerName, msg.weaponId);
         this.hud.updateDeathCountdown(this._respawnRemaining);
+        this.audio.play('player_death', 0.78, 0.02);
+      } else {
+        const rp = this.net.remotePlayers.get(msg.victimId);
+        if (rp) {
+          this.audio.playAt(Math.random() < 0.5 ? 'enemy_death_1' : 'enemy_death_2', rp.x, rp.y, this.player.x, this.player.y, 0.62, 420);
+        }
       }
     };
 
@@ -135,6 +161,7 @@ export class Game {
         this.player.respawn(p.x, p.y);
         this.camera.centerOn(this.player.x, this.player.y);
         this.hud.hideDeathScreen();
+        this.audio.play('respawn', 0.65, 0.02);
       }
     };
 
@@ -142,7 +169,7 @@ export class Game {
     if (respawnBtn) {
       respawnBtn.addEventListener('click', () => {
         if (!this.player.alive && this._respawnRemaining <= 0) {
-          this._performRespawn();
+          this._performRespawn(true);
         }
       });
     }
@@ -196,11 +223,217 @@ export class Game {
       hotbar.addEventListener('click', (e) => {
         const btn = e.target.closest('.hotbar-slot');
         if (btn && btn.dataset.slot !== undefined) {
-          this.player.selectSlot(Number(btn.dataset.slot));
+          this._selectHotbarSlot(Number(btn.dataset.slot));
           this.input.focusCanvas();
         }
       });
     }
+
+    // Fullscreen buttons (Menu, HUD, Pause)
+    const toggleFs = () => {
+      this.audio.play('click', 0.45, 0.03);
+      const doc = document;
+      const el = doc.documentElement;
+      if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+        (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el)?.catch?.(() => {});
+      } else {
+        (doc.exitFullscreen || doc.webkitExitFullscreen)?.call(doc)?.catch?.(() => {});
+      }
+    };
+    document.getElementById('menu-fs-btn')?.addEventListener('click', toggleFs);
+    document.getElementById('hud-fs-btn')?.addEventListener('click', toggleFs);
+    document.getElementById('pause-fs-btn')?.addEventListener('click', toggleFs);
+
+    // Pause / Settings modal
+    document.getElementById('hud-pause-btn')?.addEventListener('click', () => this.togglePause());
+    document.getElementById('pause-resume-btn')?.addEventListener('click', () => this.setPause(false));
+    document.getElementById('pause-close-btn')?.addEventListener('click', () => this.setPause(false));
+    document.getElementById('pause-mainmenu-btn')?.addEventListener('click', () => {
+      this.audio.play('back', 0.5, 0.02);
+      this.setPause(false);
+      this.setInventory(false);
+      this.net.disconnect();
+      if (this.menu) this.menu.open();
+    });
+
+    // Pause tabs
+    const pTabs = document.querySelectorAll('.pause-tab');
+    pTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        this.audio.play('click', 0.4, 0.03);
+        const target = tab.dataset.ptab;
+        pTabs.forEach((t) => t.classList.toggle('active', t === tab));
+        ['general', 'audio', 'controls', 'mobile'].forEach((id) => {
+          document.getElementById(`ptab-${id}`)?.classList.toggle('hidden', id !== target);
+        });
+        if (target === 'controls') this._renderKeybinds();
+      });
+    });
+
+    // Audio sliders
+    const sfxSlider = document.getElementById('set-sfx-vol');
+    const sfxVal = document.getElementById('set-sfx-val');
+    const ambSlider = document.getElementById('set-amb-vol');
+    const ambVal = document.getElementById('set-amb-val');
+    const muteBtn = document.getElementById('set-mute-btn');
+    const muteText = document.getElementById('set-mute-text');
+    if (sfxSlider && sfxVal) {
+      sfxSlider.value = String(Math.round(this.audio.sfxVolume * 100));
+      sfxVal.textContent = `${sfxSlider.value}%`;
+      sfxSlider.addEventListener('input', () => {
+        sfxVal.textContent = `${sfxSlider.value}%`;
+        this.audio.setSfxVolume(Number(sfxSlider.value) / 100);
+      });
+    }
+    if (ambSlider && ambVal) {
+      ambSlider.value = String(Math.round(this.audio.ambienceVolume * 100));
+      ambVal.textContent = `${ambSlider.value}%`;
+      ambSlider.addEventListener('input', () => {
+        ambVal.textContent = `${ambSlider.value}%`;
+        this.audio.setAmbienceVolume(Number(ambSlider.value) / 100);
+      });
+    }
+    if (muteBtn && muteText) {
+      muteText.textContent = `MUTE ALL AUDIO: ${this.audio.muted ? 'ON' : 'OFF'}`;
+      muteBtn.addEventListener('click', () => {
+        const m = this.audio.toggleMute();
+        muteText.textContent = `MUTE ALL AUDIO: ${m ? 'ON' : 'OFF'}`;
+      });
+    }
+
+    // Mobile Touch settings
+    const touchVisBtn = document.getElementById('set-touch-vis-btn');
+    const touchVisText = document.getElementById('set-touch-vis-text');
+    const touchScaleSlider = document.getElementById('set-touch-scale');
+    const touchScaleVal = document.getElementById('set-touch-scale-val');
+    if (touchVisBtn && touchVisText) {
+      touchVisText.textContent = `TOUCH CONTROLS: ${this.touch.visible ? 'ON' : 'OFF'}`;
+      touchVisBtn.addEventListener('click', () => {
+        this.touch.setVisible(!this.touch.visible);
+        touchVisText.textContent = `TOUCH CONTROLS: ${this.touch.visible ? 'ON' : 'OFF'}`;
+      });
+    }
+    if (touchScaleSlider && touchScaleVal) {
+      touchScaleSlider.value = String(Math.round(this.touch.scale * 100));
+      touchScaleVal.textContent = `${touchScaleSlider.value}%`;
+      touchScaleSlider.addEventListener('input', () => {
+        touchScaleVal.textContent = `${touchScaleSlider.value}%`;
+        this.touch.setScale(Number(touchScaleSlider.value) / 100);
+      });
+    }
+    document.getElementById('set-touch-edit-btn')?.addEventListener('click', () => {
+      this.setPause(false);
+      this.touch.setEditMode(true);
+    });
+    document.getElementById('set-touch-reset-btn')?.addEventListener('click', () => {
+      this.touch.resetLayout();
+      this.audio.play('click', 0.45, 0.03);
+    });
+    document.getElementById('keybind-reset-btn')?.addEventListener('click', () => {
+      this.input.resetKeybinds();
+      this._renderKeybinds();
+      this.audio.play('click', 0.45, 0.03);
+    });
+
+    // Inventory modal
+    document.getElementById('hud-bag-btn')?.addEventListener('click', () => this.toggleInventory());
+    document.getElementById('inv-close-btn')?.addEventListener('click', () => this.setInventory(false));
+  }
+
+  _renderKeybinds() {
+    const list = document.getElementById('keybind-list');
+    if (!list) return;
+    const labels = {
+      up: 'MOVE UP', down: 'MOVE DOWN', left: 'MOVE LEFT', right: 'MOVE RIGHT',
+      reload: 'RELOAD', interact: 'OPEN CHEST', sprint: 'SPRINT', inventory: 'INVENTORY',
+    };
+    list.innerHTML = '';
+    for (const [act, label] of Object.entries(labels)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'keybind-btn';
+      const code = this.input.keybinds[act] || '';
+      btn.innerHTML = `<span>${label}</span><strong>${code.replace('Key', '').replace('Left', '')}</strong>`;
+      btn.addEventListener('click', () => {
+        btn.classList.add('listening');
+        btn.querySelector('strong').textContent = '...';
+        this.input.onKeyCapture = (newCode) => {
+          this.input.setKeybind(act, newCode);
+          this._renderKeybinds();
+          this.audio.play('confirm', 0.45, 0.02);
+        };
+      });
+      list.appendChild(btn);
+    }
+  }
+
+  _renderInventory() {
+    const sum = document.getElementById('inv-summary');
+    const grid = document.getElementById('inv-grid');
+    const ammoEl = document.getElementById('inv-ammo');
+    if (sum) {
+      sum.innerHTML = `<span>CLASS: ${this.player.className.toUpperCase()}</span><span>HP ${Math.ceil(this.player.health)}/${this.player.maxHealth} • AR ${Math.ceil(this.player.armor)}/${this.player.maxArmor}</span>`;
+    }
+    if (grid) {
+      grid.innerHTML = '';
+      for (let i = 0; i < 9; i++) {
+        const slot = this.player.hotbar[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `inv-slot${slot ? '' : ' empty'}${i === this.player.selectedSlot ? ' active-slot' : ''}`;
+
+        const cv = document.createElement('canvas');
+        cv.width = 32;
+        cv.height = 20;
+        if (slot) {
+          const iconSrc = getItemIcon(this.sprites, slot.id);
+          if (iconSrc) {
+            const cctx = cv.getContext('2d');
+            cctx.imageSmoothingEnabled = false;
+            const sc = Math.min(cv.width / iconSrc.width, cv.height / iconSrc.height);
+            const dw = Math.round(iconSrc.width * sc);
+            const dh = Math.round(iconSrc.height * sc);
+            cctx.drawImage(iconSrc, Math.floor((cv.width - dw) / 2), Math.floor((cv.height - dh) / 2), dw, dh);
+          }
+        }
+        const lbl = document.createElement('span');
+        lbl.className = 'inv-slot-label';
+        lbl.textContent = slot ? `${slot.id.replace('_', ' ').toUpperCase()}${slot.count > 1 ? ' x' + slot.count : ''}` : `[${i + 1}] EMPTY`;
+
+        btn.appendChild(cv);
+        btn.appendChild(lbl);
+        btn.addEventListener('click', () => {
+          this._selectHotbarSlot(i);
+          this._renderInventory();
+        });
+        grid.appendChild(btn);
+      }
+    }
+    if (ammoEl) {
+      ammoEl.innerHTML = Object.entries(this.player.ammo)
+        .map(([k, v]) => `<div><span>${k.toUpperCase()}</span><strong>${v.mag} / ${v.reserve}</strong></div>`)
+        .join('');
+    }
+  }
+
+  togglePause() { this.setPause(!this.pauseOpen); }
+  setPause(open) {
+    this.pauseOpen = Boolean(open);
+    if (this.pauseOpen) this.setInventory(false);
+    document.getElementById('pause-modal')?.classList.toggle('hidden', !this.pauseOpen);
+    this.audio.play(this.pauseOpen ? 'click' : 'back', 0.4, 0.03);
+    if (!this.pauseOpen) this.input.focusCanvas();
+  }
+
+  toggleInventory() { this.setInventory(!this.inventoryOpen); }
+  setInventory(open) {
+    this.inventoryOpen = Boolean(open);
+    if (this.inventoryOpen) {
+      this.setPause(false);
+      this._renderInventory();
+    }
+    document.getElementById('inventory-modal')?.classList.toggle('hidden', !this.inventoryOpen);
+    if (!this.inventoryOpen) this.input.focusCanvas();
   }
 
   teleportToBiome(targetBiome) {
@@ -239,20 +472,44 @@ export class Game {
     this.effects.spawnFloatingText(this.player.x, this.player.y - 24, '+Ammo & Gear', '#9be38d');
   }
 
+  _selectHotbarSlot(idx) {
+    const prev = this.player.selectedSlot;
+    this.player.selectSlot(idx);
+    if (this.player.selectedSlot !== prev) {
+      this.audio.play('hotbar_switch', 0.42, 0.04, 30);
+      if (this.player.getHeldWeapon()) {
+        this.audio.play('weapon_draw', 0.36, 0.04, 60);
+      }
+    }
+  }
+
   _handleHotbarAndDebugInput() {
     for (let i = 0; i < 9; i++) {
       if (this.input.consumeCodePress(`Digit${i + 1}`)) {
-        this.player.selectSlot(i);
+        this._selectHotbarSlot(i);
       }
     }
 
     const wheel = this.input.consumeWheel();
     if (wheel !== 0) {
-      this.player.selectSlot(this.player.selectedSlot + wheel);
+      this._selectHotbarSlot(this.player.selectedSlot + wheel);
     }
 
     if (this.input.consumePress('reload')) {
-      this.player.startReload();
+      this.player.startReload(this.audio);
+    }
+
+    if (this.input.consumeCodePress('KeyM')) {
+      const muted = this.audio.toggleMute();
+      this.effects.spawnFloatingText(this.player.x, this.player.y - 24, muted ? 'SOUND: OFF' : 'SOUND: ON', '#4fd2ff');
+    }
+
+    if (this.input.consumePress('pause')) {
+      if (this.inventoryOpen) this.setInventory(false);
+      else this.togglePause();
+    }
+    if (this.input.consumePress('inventory')) {
+      this.toggleInventory();
     }
 
     if (this.input.consumePress('debug')) {
@@ -298,20 +555,45 @@ export class Game {
     };
   }
 
-  _performRespawn() {
-    const base = findSafeSpawn(this.seed);
-    // Offset slightly so respawning players don't stack on exact pixel
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 16 + Math.random() * 24;
-    const rx = base.x + Math.cos(angle) * dist;
-    const ry = base.y + Math.sin(angle) * dist;
-    const safe = !this.chunkManager.isSolidAt(rx - 5, ry - 6, 10, 6);
-    const sx = safe ? rx : base.x;
-    const sy = safe ? ry : base.y;
+  async loadCustomMap(mapId) {
+    const customMap = await CustomMapManager.load(mapId);
+    this.chunkManager = customMap;
+    this.activeMapId = mapId;
+    this.camera.worldWidth = customMap.widthPx;
+    this.camera.worldHeight = customMap.heightPx;
+    this.loot.initFromMap(customMap);
+    // Spawn in one of the 4 quadrants with Pistol-only starter loadout
+    const sp = customMap.getRandomSpawn();
+    this.player.respawn(sp.x, sp.y);
+    this.camera.centerOn(this.player.x, this.player.y);
+
+    // Exact per-map time & rain settings:
+    // Map 1: Morning + No Rain | Map 2: Morning + Light Rain | Map 3: Night + Heavy Rain
+    this.dayNight.time = customMap.config.startTime ?? 0.36;
+    this.rainIntensity = customMap.config.rainIntensity ?? 0;
+    this.audio.setRainLevel(this.rainIntensity);
+    return customMap;
+  }
+
+  _performRespawn(inPlace = true) {
+    let sx = this.player.x;
+    let sy = this.player.y;
+    if (!inPlace) {
+      if (this.chunkManager && typeof this.chunkManager.getRandomSpawn === 'function') {
+        const sp = this.chunkManager.getRandomSpawn();
+        sx = sp.x;
+        sy = sp.y;
+      } else {
+        const base = findSafeSpawn(this.seed);
+        sx = base.x;
+        sy = base.y;
+      }
+    }
 
     this.player.respawn(sx, sy);
     this.camera.centerOn(this.player.x, this.player.y);
     this.hud.hideDeathScreen();
+    this.audio.play('respawn', 0.65, 0.02);
     this.net.sendRespawn(sx, sy);
     this.input.focusCanvas();
   }
@@ -325,18 +607,31 @@ export class Game {
     const mouseWorld = this._getMouseWorld();
     const heldWeapon = this.player.getHeldWeapon();
 
+    // Tap/Click directly on an unopened chest within reach to open it (great for mobile & PC!)
+    if (this.input.mouse.justPressedLeft && mouseWorld && this.loot) {
+      for (const c of this.loot.containers) {
+        if (c.opened || (c.kind !== 'chest' && c.kind !== 'weapons_case')) continue;
+        const clickInside =
+          mouseWorld.x >= c.x - 6 && mouseWorld.x <= c.x + c.w + 6 &&
+          mouseWorld.y >= c.y - 6 && mouseWorld.y <= c.y + c.h + 6;
+        if (clickInside && Math.hypot(this.player.x - c.cx, this.player.y - c.cy) <= 68) {
+          this.loot.openContainer(c, this.effects, this.audio, this.net, true);
+          return;
+        }
+      }
+    }
+
     // 360° aiming with mouse when holding a weapon
     if (heldWeapon && mouseWorld) {
       this.player.aimAt(mouseWorld.x, mouseWorld.y);
       this.targetTile = null;
       this.targetObject = null;
 
-      const wantFire = heldWeapon.auto
-        ? (this.input.mouse.leftDown || this.input.isDown('action'))
-        : (this.input.mouse.justPressedLeft || this.input.consumePress('action'));
+      // Mobile & PC: holding screen fires continuously (auto guns full speed, semi guns at fireRate!)
+      const wantFire = this.input.mouse.leftDown || this.input.isDown('action') || this.input.mouse.justPressedLeft;
 
       if (wantFire) {
-        const res = this.player.tryFire(this.combat, this.camera, this.effects);
+        const res = this.player.tryFire(this.combat, this.camera, this.effects, this.audio);
         if (res && this.net.connected) {
           this.net.sendShoot(heldWeapon.id, res.x, res.y, res.angle, res.angles || null);
         }
@@ -399,7 +694,24 @@ export class Game {
   update(dt) {
     this.animTime += dt;
 
+    // While Main Menu is active, pause gameplay input & combat
+    if (this.menu && this.menu.active) {
+      this.dayNight.update(dt * 0.25);
+      this.chunkManager.updateActiveChunks(
+        this.camera.snapX,
+        this.camera.snapY,
+        this.camera.viewWidth,
+        this.camera.viewHeight
+      );
+      return;
+    }
+
     this._handleHotbarAndDebugInput();
+    if (this.pauseOpen || this.inventoryOpen || this.touch.editMode) {
+      this.net.update(dt, this.player);
+      this.hud.update(this.player, this.dayNight, this.chunkManager, this.camera, dt, this.net.pingMs);
+      return;
+    }
     this.dayNight.update(dt);
 
     this.chunkManager.updateActiveChunks(
@@ -410,13 +722,44 @@ export class Game {
     );
 
     this.player.update(dt, this.input, this.chunkManager);
-    if (!this.player.alive && this._respawnRemaining > 0) {
-      this._respawnRemaining = Math.max(0, this._respawnRemaining - dt);
-      this.hud.updateDeathCountdown(this._respawnRemaining);
+    if (!this.player.alive) {
+      if (this._respawnRemaining > 0) {
+        this._respawnRemaining = Math.max(0, this._respawnRemaining - dt);
+        this.hud.updateDeathCountdown(this._respawnRemaining);
+        if (this._respawnRemaining <= 0) {
+          // Automatic respawn in place after 5 seconds!
+          this._performRespawn(true);
+        }
+      }
     }
     this._handleInteraction();
-    this.combat.update(dt, this.chunkManager, this.effects, this.camera, this.net, this.player);
+    this.combat.update(dt, this.chunkManager, this.effects, this.camera, this.net, this.player, this.audio, this.loot);
+    this.loot.update(dt, this.player, this.input, this.chunkManager, this.effects, this.audio, this.net);
     this.chunkManager.updateObjects(dt);
+
+    // Biome-aware footsteps
+    if (this.player.alive && this.player.moving && !this.player.flyMode) {
+      const sprinting = this.input.isDown('sprint');
+      this._stepTimer -= dt;
+      if (this._stepTimer <= 0) {
+        const tx = Math.floor(this.player.x / TILE_SIZE);
+        const ty = Math.floor(this.player.y / TILE_SIZE);
+        const b = this.chunkManager.getTileInfo(tx, ty).biome;
+        this.audio.playFootstep(b, sprinting);
+        this._stepTimer = sprinting ? 0.23 : 0.34;
+      }
+    } else {
+      this._stepTimer = 0.08;
+    }
+
+    // Low HP heartbeat
+    if (this.player.alive && this.player.health > 0 && this.player.health <= 30) {
+      this._heartbeatTimer -= dt;
+      if (this._heartbeatTimer <= 0) {
+        this.audio.play('low_hp_heartbeat', 0.5, 0.02, 400);
+        this._heartbeatTimer = 1.1;
+      }
+    }
     while (this.net.pendingDeltas.length > 0) {
       const d = this.net.pendingDeltas.shift();
       this.chunkManager.applyNetworkState(d.tx, d.ty, d.state);
@@ -439,17 +782,22 @@ export class Game {
       }
     }
 
-    if (this._lightningFlash > 0) {
-      this._lightningFlash = Math.max(0, this._lightningFlash - dt * 3.5);
-    } else {
-      this._lightningCooldown -= dt;
-      if (this._lightningCooldown <= 0) {
-        this._lightningFlash = 0.28;
-        this._lightningCooldown = 16 + Math.random() * 24;
+    if (this.rainIntensity >= 0.8) {
+      if (this._lightningFlash > 0) {
+        this._lightningFlash = Math.max(0, this._lightningFlash - dt * 3.5);
+      } else {
+        this._lightningCooldown -= dt;
+        if (this._lightningCooldown <= 0) {
+          this._lightningFlash = 0.28;
+          this._lightningCooldown = 14 + Math.random() * 20;
+          this.audio.play('thunder', 0.48, 0.08, 1000);
+        }
       }
+    } else {
+      this._lightningFlash = 0;
     }
 
-    this.hud.update(this.player, this.dayNight, this.chunkManager, this.camera, dt);
+    this.hud.update(this.player, this.dayNight, this.chunkManager, this.camera, dt, this.net.pingMs);
   }
 
   _drawTargetHighlight(ctx, camX, camY) {
@@ -491,12 +839,14 @@ export class Game {
     // 2. Target tile highlight
     this._drawTargetHighlight(ctx, camX, camY);
 
-    // 3. Dropped items & spent shell casings
+    // 3. Dropped items, loot chests/drops & spent shell casings
     this.combat.drawGroundLayer(ctx, this.sprites, camX, camY);
+    this.loot.draw(ctx, this.sprites, camX, camY, this.animTime);
     this.effects.drawDrops(ctx, this.sprites, camX, camY, this.animTime);
 
     // 4. Entity & prop layer (Y-sorted)
-    const renderList = this.chunkManager.getVisibleObjects(camX, camY, vw, vh);
+    const isCustomMap = typeof this.chunkManager.getLights === 'function';
+    const renderList = isCustomMap ? [] : this.chunkManager.getVisibleObjects(camX, camY, vw, vh);
     renderList.push(this.player);
     renderList.push(...this.net.getRenderPlayers());
     renderList.sort((a, b) => a.getSortY() - b.getSortY());
@@ -516,41 +866,46 @@ export class Game {
     this.effects.drawParticles(ctx, camX, camY);
     this.effects.drawFloatingTexts(ctx, camX, camY);
 
-    // 6. Weather / Rain / Snow / Fog layer (remake weather sheets + crisp streaks)
+    // 6. Weather / Rain / Snow / Fog layer (respects per-map rainIntensity: 0 = clear, 0.4 = light, 1.0 = heavy storm)
     const pTx = Math.floor(this.player.x / TILE_SIZE);
     const pTy = Math.floor(this.player.y / TILE_SIZE);
     const curBiome = this.chunkManager.getTileInfo(pTx, pTy).biome;
     const isSnow = curBiome === BIOME.SNOW;
 
-    const weatherSheet = this.sprites.weather;
-    if (weatherSheet) {
-      const frames = isSnow ? weatherSheet.snow : weatherSheet.rain;
-      const frame = frames[Math.floor(this.animTime * (isSnow ? 4 : 10)) % frames.length];
-      if (frame) {
-        const offX = Math.floor((this.animTime * (isSnow ? -10 : -28)) % 32);
-        const offY = Math.floor((this.animTime * (isSnow ? 24 : 96)) % 32);
-        ctx.save();
-        ctx.globalAlpha = isSnow ? 0.55 : 0.32;
-        for (let y = offY - 32; y < vh + 32; y += 32) {
-          for (let x = offX - 32; x < vw + 32; x += 32) {
-            ctx.drawImage(frame, x, y);
+    if (this.rainIntensity > 0.01) {
+      const weatherSheet = this.sprites.weather;
+      if (weatherSheet) {
+        const frames = isSnow ? weatherSheet.snow : this.rainIntensity >= 0.8 ? weatherSheet.stormRain : weatherSheet.rain;
+        const frame = frames[Math.floor(this.animTime * (isSnow ? 4 : this.rainIntensity >= 0.8 ? 14 : 9)) % frames.length];
+        if (frame) {
+          const speedMult = this.rainIntensity >= 0.8 ? 1.35 : 0.85;
+          const offX = Math.floor((this.animTime * (isSnow ? -10 : -28 * speedMult)) % 32);
+          const offY = Math.floor((this.animTime * (isSnow ? 24 : 96 * speedMult)) % 32);
+          ctx.save();
+          ctx.globalAlpha = isSnow ? 0.55 : 0.16 + this.rainIntensity * 0.28;
+          for (let y = offY - 32; y < vh + 32; y += 32) {
+            for (let x = offX - 32; x < vw + 32; x += 32) {
+              ctx.drawImage(frame, x, y);
+            }
           }
+          ctx.restore();
         }
-        ctx.restore();
       }
-    }
 
-    if (!isSnow) {
-      ctx.strokeStyle = 'rgba(170, 212, 240, 0.24)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (const drop of this.rainDrops) {
-        const rx = Math.round(drop.x);
-        const ry = Math.round(drop.y);
-        ctx.moveTo(rx, ry);
-        ctx.lineTo(rx - 1, ry + drop.len);
+      if (!isSnow) {
+        const dropCount = Math.floor(this.rainDrops.length * this.rainIntensity);
+        ctx.strokeStyle = `rgba(170, 212, 240, ${(0.14 + this.rainIntensity * 0.22).toFixed(2)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < dropCount; i++) {
+          const drop = this.rainDrops[i];
+          const rx = Math.round(drop.x);
+          const ry = Math.round(drop.y);
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 1, ry + drop.len);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
     }
 
     // Subtle biome fog overlay (weather_fog_overlays.png)
@@ -583,7 +938,9 @@ export class Game {
     }
 
     // 7. Day/Night dynamic lighting pass (with player halo + campfire/lamp glow)
-    const lightObjects = renderList.filter((o) => o && o.type === 'brazier');
+    const lightObjects = isCustomMap
+      ? this.chunkManager.getLights()
+      : renderList.filter((o) => o && o.type === 'brazier');
     this.dayNight.renderLighting(ctx, vw, vh, camX, camY, this.player, lightObjects, this.sprites, this.animTime);
 
     // Subtle distant lightning flash

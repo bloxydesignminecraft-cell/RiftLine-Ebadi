@@ -1,0 +1,338 @@
+{
+ "ui/click": {
+  "duration": 0.05,
+  "use": "any button click",
+  "loop": false,
+  "suggested_volume": 0.5
+ },
+ "ui/hover": {
+  "duration": 0.04,
+  "use": "mouse hover on button (very soft)",
+  "loop": false,
+  "suggested_volume": 0.25
+ },
+ "ui/confirm": {
+  "duration": 0.24,
+  "use": "CONTINUE / DEPLOY / confirm",
+  "loop": false,
+  "suggested_volume": 0.55
+ },
+ "ui/back": {
+  "duration": 0.2,
+  "use": "BACK button",
+  "loop": false,
+  "suggested_volume": 0.5
+ },
+ "ui/error": {
+  "duration": 0.34,
+  "use": "invalid name / connect failed",
+  "loop": false,
+  "suggested_volume": 0.35
+ },
+ "ui/select": {
+  "duration": 0.09,
+  "use": "select class / select map",
+  "loop": false,
+  "suggested_volume": 0.5
+ },
+ "ui/type_key": {
+  "duration": 0.02,
+  "use": "typing in name input",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "ui/connect_success": {
+  "duration": 0.5,
+  "use": "server connected",
+  "loop": false,
+  "suggested_volume": 0.55
+ },
+ "ui/deploy": {
+  "duration": 0.8,
+  "use": "DEPLOY ONLINE / game start",
+  "loop": false,
+  "suggested_volume": 0.7
+ },
+ "ui/hotbar_switch": {
+  "duration": 0.1,
+  "use": "switch weapon 1-5 / hotbar",
+  "loop": false,
+  "suggested_volume": 0.5
+ },
+ "weapons/shot_pistol": {
+  "duration": 0.53,
+  "use": "9mm pistol (key 1)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/shot_smg": {
+  "duration": 0.32,
+  "use": "SMG - short, safe for rapid repeat (key 2)",
+  "loop": false,
+  "suggested_volume": 0.6
+ },
+ "weapons/shot_rifle": {
+  "duration": 1.0,
+  "use": "assault rifle (key 3)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/shot_shotgun": {
+  "duration": 1.4,
+  "use": "shotgun (key 4)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/shot_sniper": {
+  "duration": 2.9,
+  "use": "sniper rifle (key 5)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/dry_fire": {
+  "duration": 0.1,
+  "use": "trigger pulled on empty mag",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/reload_mag_out": {
+  "duration": 0.2,
+  "use": "magazine removed (reload step 1)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/reload_mag_in": {
+  "duration": 0.2,
+  "use": "magazine inserted (reload step 2)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/reload_slide": {
+  "duration": 0.3,
+  "use": "slide/bolt racked (reload final step)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/reload_full": {
+  "duration": 1.5,
+  "use": "full reload in one sound (~1.4s)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/shotgun_pump": {
+  "duration": 0.5,
+  "use": "shotgun pump between shots / reload",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "weapons/weapon_draw": {
+  "duration": 0.2,
+  "use": "equip weapon",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "footsteps/step_dirt_1": {
+  "duration": 0.14,
+  "use": "footstep on grass / forest / dirt - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_dirt_2": {
+  "duration": 0.14,
+  "use": "footstep on grass / forest / dirt - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_dirt_3": {
+  "duration": 0.14,
+  "use": "footstep on grass / forest / dirt - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_snow_1": {
+  "duration": 0.22,
+  "use": "footstep on snowy region - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_snow_2": {
+  "duration": 0.22,
+  "use": "footstep on snowy region - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_snow_3": {
+  "duration": 0.22,
+  "use": "footstep on snowy region - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_metal_1": {
+  "duration": 0.14,
+  "use": "footstep on industrial / concrete / metal - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_metal_2": {
+  "duration": 0.14,
+  "use": "footstep on industrial / concrete / metal - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_metal_3": {
+  "duration": 0.14,
+  "use": "footstep on industrial / concrete / metal - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_mud_1": {
+  "duration": 0.2,
+  "use": "footstep on swamp / mud - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_mud_2": {
+  "duration": 0.2,
+  "use": "footstep on swamp / mud - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "footsteps/step_mud_3": {
+  "duration": 0.2,
+  "use": "footstep on swamp / mud - pick random variant, ~0.35s apart walking / 0.22s sprinting",
+  "loop": false,
+  "suggested_volume": 0.3
+ },
+ "combat/player_hurt_1": {
+  "duration": 0.28,
+  "use": "local player takes damage",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/player_hurt_2": {
+  "duration": 0.26,
+  "use": "local player takes damage (variant)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/armor_hit": {
+  "duration": 0.22,
+  "use": "hit absorbed by armor (AR bar)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/hit_marker": {
+  "duration": 0.08,
+  "use": "your bullet hit an enemy",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/hit_flesh": {
+  "duration": 0.14,
+  "use": "bullet impact on a player (heard by others)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/kill_confirm": {
+  "duration": 0.45,
+  "use": "you killed someone / killfeed ding",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/player_death": {
+  "duration": 1.3,
+  "use": "local player dies (YOU DIED screen)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/enemy_death_1": {
+  "duration": 1.0,
+  "use": "another player dies",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/enemy_death_2": {
+  "duration": 0.9,
+  "use": "another player dies (variant)",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/respawn": {
+  "duration": 1.0,
+  "use": "respawn button / respawn done",
+  "loop": false,
+  "suggested_volume": 0.8
+ },
+ "combat/low_hp_heartbeat": {
+  "duration": 0.5,
+  "use": "loop every ~0.9s while HP is low",
+  "loop": false,
+  "suggested_volume": 0.5
+ },
+ "combat/bullet_whiz": {
+  "duration": 0.3,
+  "use": "bullet passes near the player",
+  "loop": false,
+  "suggested_volume": 0.5
+ },
+ "combat/impact_wall": {
+  "duration": 0.13,
+  "use": "bullet hits wall / stone / crate",
+  "loop": false,
+  "suggested_volume": 0.4
+ },
+ "combat/impact_dirt": {
+  "duration": 0.18,
+  "use": "bullet hits ground",
+  "loop": false,
+  "suggested_volume": 0.4
+ },
+ "items/pickup": {
+  "duration": 0.35,
+  "use": "pick up ammo / item",
+  "loop": false,
+  "suggested_volume": 0.6
+ },
+ "items/chest_open": {
+  "duration": 0.9,
+  "use": "open chest / loot",
+  "loop": false,
+  "suggested_volume": 0.6
+ },
+ "items/eat": {
+  "duration": 0.6,
+  "use": "eat food (FD bar)",
+  "loop": false,
+  "suggested_volume": 0.6
+ },
+ "items/heal": {
+  "duration": 0.8,
+  "use": "use medkit / heal",
+  "loop": false,
+  "suggested_volume": 0.6
+ },
+ "world/explosion": {
+  "duration": 2.6,
+  "use": "explosive barrel",
+  "loop": false,
+  "suggested_volume": 0.9
+ },
+ "world/thunder": {
+  "duration": 5.0,
+  "use": "distant thunder (random, every 20-60s)",
+  "loop": false,
+  "suggested_volume": 0.9
+ },
+ "world/rain_loop": {
+  "duration": 8.0,
+  "use": "ambient rain - play looped at low volume (0.25-0.4)",
+  "loop": true,
+  "suggested_volume": 0.3
+ },
+ "world/wind_loop": {
+  "duration": 6.0,
+  "use": "optional ambient wind",
+  "loop": true,
+  "suggested_volume": 0.15
+ }
+}

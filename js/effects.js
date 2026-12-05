@@ -1,4 +1,4 @@
-import { getItemIcon } from './sprites.js?v=11';
+import { getItemIcon } from './sprites.js?v=16';
 import { STRINGS } from './strings.js?v=10';
 
 /**

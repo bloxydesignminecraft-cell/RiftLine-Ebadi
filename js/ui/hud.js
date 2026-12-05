@@ -1,7 +1,7 @@
-import { getItemIcon } from '../sprites.js?v=11';
+import { getItemIcon } from '../sprites.js?v=16';
 import { STRINGS } from '../strings.js?v=10';
 import { TILE_SIZE } from '../world/biomes.js?v=9';
-import { WEAPONS } from '../weapons.js?v=11';
+import { WEAPONS } from '../weapons.js?v=16';
 
 /**
  * Tactical pixel-art HUD & Debug Overlay controller (HP, Armor, Hunger, Active Weapon/Ammo, Hotbar).
@@ -28,6 +28,8 @@ export class HUD {
     this.reloadWrapEl = document.getElementById('hud-reload-wrap');
     this.reloadFillEl = document.getElementById('hud-reload-fill');
     this.weaponHintEl = document.getElementById('hud-weapon-hint');
+    this.ammoPipsEl = document.getElementById('hud-ammo-pips');
+    this.pingTextEl = document.getElementById('hud-ping-text');
 
     this.killfeedEl = document.getElementById('hud-killfeed');
     this.hitVignetteEl = document.getElementById('hit-vignette');
@@ -158,6 +160,16 @@ export class HUD {
           this.weaponAmmoEl.classList.toggle('low', low);
           this.weaponAmmoEl.innerHTML = `${st.mag} <span class="ammo-sep">/</span> <span class="ammo-res">${st.reserve}</span>`;
         }
+        if (this.ammoPipsEl) {
+          const totalPips = Math.min(12, weapon.magSize);
+          const filled = Math.ceil((st.mag / weapon.magSize) * totalPips);
+          let html = '';
+          for (let i = 0; i < totalPips; i++) {
+            html += `<span class="ammo-pip${i < filled ? ' filled' : ''}"></span>`;
+          }
+          this.ammoPipsEl.innerHTML = html;
+          this.ammoPipsEl.classList.remove('hidden');
+        }
         if (this.reloadWrapEl && this.reloadFillEl) {
           this.reloadWrapEl.classList.toggle('hidden', !player.reloading);
           if (player.reloading && player.reloadDuration > 0) {
@@ -178,6 +190,7 @@ export class HUD {
           this.weaponAmmoEl.innerHTML = `x${held ? held.count : 0} <span class="ammo-res">THROW</span>`;
         }
         if (this.reloadWrapEl) this.reloadWrapEl.classList.add('hidden');
+        if (this.ammoPipsEl) this.ammoPipsEl.classList.add('hidden');
         if (this.weaponHintEl) this.weaponHintEl.textContent = '[LMB] Throw Frag Grenade';
       }
     } else {
@@ -187,6 +200,7 @@ export class HUD {
         this.weaponAmmoEl.innerHTML = `<span class="ammo-res">${held ? 'TOOL / ITEM' : 'MELEE'}</span>`;
       }
       if (this.reloadWrapEl) this.reloadWrapEl.classList.add('hidden');
+      if (this.ammoPipsEl) this.ammoPipsEl.classList.add('hidden');
       if (this.weaponHintEl) this.weaponHintEl.textContent = '[LMB / Space] Harvest • [1-5] Weapons';
     }
   }
@@ -230,9 +244,12 @@ export class HUD {
     }
   }
 
-  update(player, dayNight, chunkManager, camera, dt) {
+  update(player, dayNight, chunkManager, camera, dt, pingMs = 0) {
     if (dt > 0) {
       this.fps = Math.round(this.fps * 0.9 + (1 / dt) * 0.1);
+    }
+    if (this.pingTextEl) {
+      this.pingTextEl.textContent = pingMs > 0 ? `${pingMs}ms` : 'LOCAL';
     }
 
     // Expire old killfeed entries

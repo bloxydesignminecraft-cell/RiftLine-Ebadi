@@ -372,9 +372,15 @@ export async function loadArtAtlas(atlas) {
     atlas.itemIcons.flint = sliceCell(it, 3, 0, 16, 16);
     atlas.itemIcons.scrap_metal = sliceCell(it, 6, 0, 16, 16);
     atlas.itemIcons.cloth = sliceCell(it, 0, 1, 16, 16);
+    atlas.itemIcons.ammo_pack = sliceCell(it, 1, 2, 16, 16);
     atlas.itemIcons.berries = sliceCell(it, 3, 3, 16, 16);
     atlas.itemIcons.medkit = sliceCell(it, 7, 2, 16, 16);
     atlas.itemIcons.bandage = sliceCell(it, 6, 2, 16, 16);
+  }
+  if (raw.tactical_gear) {
+    const tg = raw.tactical_gear;
+    atlas.itemIcons.armor_plate = sliceCell(tg, 2, 1, 16, 16);
+    if (!atlas.itemIcons.medkit) atlas.itemIcons.medkit = sliceCell(tg, 3, 0, 16, 16);
   }
   if (atlas.mushroom) atlas.itemIcons.mushroom = atlas.mushroom;
   if (atlas.toadstool) atlas.itemIcons.toadstool = atlas.toadstool;

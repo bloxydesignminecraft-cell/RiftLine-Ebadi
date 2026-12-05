@@ -3,7 +3,7 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 8081;
 const DAY_LENGTH_SECONDS = 480;
-const RESPAWN_DELAY_MS = 4000;
+const RESPAWN_DELAY_MS = 5000;
 
 const WEAPON_MAX_DMG = {
   pistol: 22,
@@ -34,9 +34,13 @@ function getRoom(roomId) {
 
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  if (req.url === '/health' || req.url === '/') {
+  if (req.url === '/health' || req.url === '/' || req.url === '/rooms') {
+    const roomCounts = {};
+    for (const [rId, room] of rooms.entries()) {
+      roomCounts[rId] = room.players.size;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, rooms: rooms.size, pvp: true }));
+    res.end(JSON.stringify({ ok: true, rooms: rooms.size, pvp: true, roomCounts }));
     return;
   }
   res.writeHead(404);
@@ -276,6 +280,11 @@ wss.on('connection', (ws) => {
         { type: 'obj_hit', from: id, tx: msg.tx, ty: msg.ty, dmg: msg.dmg, state: msg.state },
         id
       );
+    } else if (msg.type === 'loot_open') {
+      const cid = String(msg.containerId || '').slice(0, 32);
+      if (cid) {
+        broadcast(currentRoom, { type: 'loot_open', from: id, containerId: cid }, id);
+      }
     } else if (msg.type === 'chat') {
       const text = String(msg.text || '').trim().slice(0, 80);
       if (text) {

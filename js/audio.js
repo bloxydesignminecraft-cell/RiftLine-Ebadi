@@ -1,0 +1,226 @@
+/**
+ * Low-latency Web Audio API sound manager with polyphony, pitch jitter,
+ * spatial distance attenuation, and looping rain/wind ambience.
+ */
+const SOUND_BASE = './assets/audio/';
+
+const PRELOAD_SOUNDS = [
+  'click', 'hover', 'select', 'confirm', 'back', 'error', 'type_key',
+  'connect_success', 'deploy', 'hotbar_switch', 'weapon_draw',
+  'shot_pistol', 'shot_shotgun', 'shotgun_pump', 'shot_rifle', 'shot_sniper', 'shot_smg',
+  'dry_fire', 'reload_full', 'explosion',
+  'impact_wall', 'impact_dirt', 'hit_flesh', 'hit_marker', 'kill_confirm',
+  'armor_hit', 'player_hurt_1', 'player_hurt_2', 'player_death', 'respawn',
+  'enemy_death_1', 'enemy_death_2', 'low_hp_heartbeat', 'pickup',
+  'step_dirt_1', 'step_dirt_2', 'step_dirt_3',
+  'step_metal_1', 'step_metal_2', 'step_metal_3',
+  'step_mud_1', 'step_mud_2', 'step_mud_3',
+  'step_snow_1', 'step_snow_2', 'step_snow_3',
+  'thunder', 'rain_loop', 'wind_loop',
+];
+
+export class AudioManager {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.buffers = new Map();
+    this.loading = new Map();
+    this.muted = localStorage.getItem('tlr_muted') === '1';
+    this.sfxVolume = Number(localStorage.getItem('tlr_sfx_vol') ?? 0.9);
+    if (!Number.isFinite(this.sfxVolume)) this.sfxVolume = 0.9;
+    this.ambienceVolume = Number(localStorage.getItem('tlr_amb_vol') ?? 0.65);
+    if (!Number.isFinite(this.ambienceVolume)) this.ambienceVolume = 0.65;
+    this.rainLevel = 0.6;
+    this.ambienceStarted = false;
+    this._ambienceNodes = [];
+    this._lastPlayTime = new Map();
+
+    const unlock = () => {
+      this._ensureContext();
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (!this.ambienceStarted) {
+        this.startAmbience();
+      }
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+  }
+
+  _ensureContext() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this.ctx = new AC();
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -10;
+      this.compressor.knee.value = 18;
+      this.compressor.ratio.value = 6;
+      this.compressor.attack.value = 0.003;
+      this.compressor.release.value = 0.15;
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : 0.92;
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
+      // Warm up common SFX in background
+      for (const name of PRELOAD_SOUNDS) {
+        this._loadBuffer(name);
+      }
+    }
+    return this.ctx;
+  }
+
+  async _loadBuffer(name) {
+    if (this.buffers.has(name)) return this.buffers.get(name);
+    if (this.loading.has(name)) return this.loading.get(name);
+    if (!this.ctx) return null;
+
+    const p = fetch(`${SOUND_BASE}${name}.wav`)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((ab) => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
+      .then((buf) => {
+        if (buf) this.buffers.set(name, buf);
+        this.loading.delete(name);
+        return buf;
+      })
+      .catch(() => {
+        this.loading.delete(name);
+        return null;
+      });
+    this.loading.set(name, p);
+    return p;
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    localStorage.setItem('tlr_muted', this.muted ? '1' : '0');
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
+    }
+    return this.muted;
+  }
+
+  play(name, volume = 0.65, jitter = 0.04, minGapMs = 20) {
+    if (this.muted) return;
+    const ctx = this._ensureContext();
+    if (!ctx || ctx.state === 'suspended') return;
+
+    const nowMs = performance.now();
+    const last = this._lastPlayTime.get(name) || 0;
+    if (nowMs - last < minGapMs) return;
+    this._lastPlayTime.set(name, nowMs);
+
+    const buf = this.buffers.get(name);
+    if (!buf) {
+      this._loadBuffer(name);
+      return;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    if (jitter > 0) {
+      src.playbackRate.value = 1 + (Math.random() - 0.5) * 2 * jitter;
+    }
+    const gain = ctx.createGain();
+    gain.gain.value = Math.max(0, Math.min(2.2, volume * this.sfxVolume));
+    src.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(0);
+  }
+
+  playRandom(names, volume = 0.6, jitter = 0.06, minGapMs = 30) {
+    const pick = names[Math.floor(Math.random() * names.length)];
+    this.play(pick, volume, jitter, minGapMs);
+  }
+
+  playAt(name, wx, wy, listenerX, listenerY, volume = 0.65, maxDist = 420) {
+    const dist = Math.hypot(wx - listenerX, wy - listenerY);
+    if (dist > maxDist) return;
+    const att = Math.max(0.08, 1 - dist / maxDist);
+    this.play(name, volume * att * att, 0.05, 18);
+  }
+
+  playWeaponShot(weaponId, isLocal = true, wx = 0, wy = 0, lx = 0, ly = 0) {
+    const map = {
+      pistol: 'shot_pistol',
+      shotgun: 'shot_shotgun',
+      ak_rifle: 'shot_rifle',
+      sniper: 'shot_sniper',
+      smg: 'shot_smg',
+    };
+    const localVol = {
+      pistol: 1.25,
+      shotgun: 1.55,
+      ak_rifle: 1.35,
+      sniper: 1.75,
+      smg: 1.2,
+    };
+    const sfx = map[weaponId] || 'shot_pistol';
+    if (isLocal) {
+      this.play(sfx, localVol[weaponId] || 1.3, 0.04, 22);
+      if (weaponId === 'shotgun') {
+        setTimeout(() => this.play('shotgun_pump', 0.95, 0.03, 50), 210);
+      }
+    } else {
+      this.playAt(sfx, wx, wy, lx, ly, 1.15, 520);
+    }
+  }
+
+  playFootstep(biome, sprinting = false) {
+    let set = ['step_dirt_1', 'step_dirt_2', 'step_dirt_3'];
+    if (biome === 'industrial') set = ['step_metal_1', 'step_metal_2', 'step_metal_3'];
+    else if (biome === 'snow') set = ['step_snow_1', 'step_snow_2', 'step_snow_3'];
+    else if (biome === 'swamp') set = ['step_mud_1', 'step_mud_2', 'step_mud_3'];
+    this.playRandom(set, sprinting ? 0.34 : 0.24, 0.08, 120);
+  }
+
+  setSfxVolume(v) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number(v) || 0));
+    localStorage.setItem('tlr_sfx_vol', String(this.sfxVolume));
+  }
+
+  setAmbienceVolume(v) {
+    this.ambienceVolume = Math.max(0, Math.min(1, Number(v) || 0));
+    localStorage.setItem('tlr_amb_vol', String(this.ambienceVolume));
+    this._syncAmbienceGain();
+  }
+
+  setRainLevel(level) {
+    this.rainLevel = Math.max(0, Math.min(1, Number(level) || 0));
+    this._syncAmbienceGain();
+  }
+
+  _syncAmbienceGain() {
+    if (!this.ctx) return;
+    for (const node of this._ambienceNodes) {
+      const target = node.baseVol * this.ambienceVolume * (node.isRain ? this.rainLevel : Math.max(0.25, this.rainLevel));
+      node.gain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12);
+    }
+  }
+
+  async startAmbience() {
+    if (this.ambienceStarted) return;
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    this.ambienceStarted = true;
+
+    const startLoop = async (name, baseVol, isRain) => {
+      const buf = await this._loadBuffer(name);
+      if (!buf || !this.ctx) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const gain = this.ctx.createGain();
+      gain.gain.value = baseVol * this.ambienceVolume * (isRain ? this.rainLevel : Math.max(0.25, this.rainLevel));
+      src.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(0);
+      this._ambienceNodes.push({ src, gain, baseVol, isRain });
+    };
+
+    startLoop('rain_loop', 0.22, true);
+    startLoop('wind_loop', 0.08, false);
+  }
+}
