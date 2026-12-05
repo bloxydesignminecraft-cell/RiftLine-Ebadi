@@ -1,5 +1,21 @@
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const { WebSocketServer } = require('ws');
+
+const PUBLIC_ROOT = path.resolve(__dirname, '..');
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.wav': 'audio/wav',
+  '.ttf': 'font/ttf',
+};
 
 const PORT = process.env.PORT || 8081;
 const DAY_LENGTH_SECONDS = 480;
@@ -34,7 +50,8 @@ function getRoom(roomId) {
 
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  if (req.url === '/health' || req.url === '/' || req.url === '/rooms') {
+  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (urlPath === '/health' || urlPath === '/rooms') {
     const roomCounts = {};
     for (const [rId, room] of rooms.entries()) {
       roomCounts[rId] = room.players.size;
@@ -43,6 +60,26 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ ok: true, rooms: rooms.size, pvp: true, roomCounts }));
     return;
   }
+
+  // Serve static game client if index.html exists in parent directory
+  const relPath = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  const filePath = path.resolve(PUBLIC_ROOT, relPath);
+  if (filePath.startsWith(PUBLIC_ROOT) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+    });
+    fs.createReadStream(filePath).pipe(res);
+    return;
+  }
+
+  if (urlPath === '/') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, rooms: rooms.size, pvp: true }));
+    return;
+  }
+
   res.writeHead(404);
   res.end('Not found');
 });

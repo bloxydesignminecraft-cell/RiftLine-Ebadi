@@ -55,6 +55,9 @@ export class NetworkClient {
     if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
       return 'ws://localhost:8081';
     }
+    if (!location.hostname.endsWith('.github.io') && !location.hostname.endsWith('.netlify.app')) {
+      return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
+    }
     return 'wss://mini-survival-ws.onrender.com';
   }
 
