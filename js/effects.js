@@ -1,5 +1,5 @@
-import { getItemIcon } from './sprites.js?v=5';
-import { STRINGS } from './strings.js?v=5';
+import { getItemIcon } from './sprites.js?v=11';
+import { STRINGS } from './strings.js?v=10';
 
 /**
  * Manages world item drops (with bounce & magnet pickup), hit particles, and floating texts.

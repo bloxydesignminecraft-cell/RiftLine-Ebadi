@@ -1,38 +1,139 @@
-import { TILE_SIZE } from './world/biomes.js?v=5';
+import { TILE_SIZE } from './world/biomes.js?v=9';
+import { PLAYER_CLASSES, getPlayerSprite, normalizeDir } from './sprites.js?v=11';
+import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=11';
 
 const MAX_STACK = 64;
-const TOOLS = new Set(['wooden_axe', 'wooden_pickaxe']);
+const SINGLE_STACK = new Set(['wooden_axe', 'wooden_pickaxe', 'pistol', 'shotgun', 'ak_rifle', 'sniper']);
+const ANGLE_DIRS = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
+
+export function vectorToDir8(dx, dy) {
+  if (dx === 0 && dy === 0) return 's';
+  const angle = Math.atan2(dy, dx);
+  const idx = Math.round(angle / (Math.PI / 4));
+  return ANGLE_DIRS[((idx % 8) + 8) % 8];
+}
+
+export function dir8ToVector(dir) {
+  const d = normalizeDir(dir);
+  const map = {
+    e: { x: 1, y: 0 },
+    se: { x: 0.707, y: 0.707 },
+    s: { x: 0, y: 1 },
+    sw: { x: -0.707, y: 0.707 },
+    w: { x: -1, y: 0 },
+    nw: { x: -0.707, y: -0.707 },
+    n: { x: 0, y: -1 },
+    ne: { x: 0.707, y: -0.707 },
+  };
+  return map[d] || map.s;
+}
 
 /**
- * Player entity: 4-direction sprite, 8-way movement, hotbar, and tool swing/targeting.
+ * Player entity: 24x24 8-direction sprite, 360° mouse aiming, weapons & ammo, reload, and hotbar.
  */
 export class Player {
   constructor(x, y) {
     this.x = x;
     this.y = y;
-    this.width = 16;
-    this.height = 20;
+    this.width = 24;
+    this.height = 24;
     this.hitboxW = 10;
     this.hitboxH = 6;
 
-    this.speed = 68;
-    this.dir = 'down';
+    this.className = localStorage.getItem('tlr_class') || 'ranger';
+    if (!PLAYER_CLASSES.includes(this.className)) this.className = 'ranger';
+
+    this.speed = 74;
+    this.dir = 's';
+    this.aimAngle = 0; // radians (0 = east)
     this.moving = false;
     this.walkTimer = 0;
+    this.idleTimer = 0;
     this.flyMode = false;
 
-    this.health = 20;
-    this.maxHealth = 20;
+    this.health = 100;
+    this.maxHealth = 100;
+    this.armor = 50;
+    this.maxArmor = 50;
     this.hunger = 20;
     this.maxHunger = 20;
+    this.alive = true;
+    this.hitFlashTimer = 0;
+    this.deathTimer = 0;
+    this.kills = 0;
+    this.deaths = 0;
     this.selectedSlot = 0;
 
     this.hotbar = new Array(9).fill(null);
 
-    // Swing / action state
+    // Per-weapon ammo store
+    this.ammo = {};
+    for (const def of Object.values(WEAPONS)) {
+      if (def.category === 'gun') {
+        this.ammo[def.id] = { mag: def.magSize, reserve: def.startReserve };
+      }
+    }
+
+    // Combat / weapon state
+    this.fireCooldown = 0;
+    this.recoilOffset = 0;
+    this.shootAnimTimer = 0;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.reloadDuration = 0;
+    this.reloadWeaponId = null;
+
+    // Melee swing / action state
     this.swingTimer = 0;
     this.swingDuration = 0.16;
     this.actionCooldown = 0;
+
+    // Default starter combat + survival loadout
+    this._initDefaultLoadout();
+  }
+
+  _initDefaultLoadout() {
+    this.hotbar[0] = { id: 'pistol', count: 1 };
+    this.hotbar[1] = { id: 'shotgun', count: 1 };
+    this.hotbar[2] = { id: 'ak_rifle', count: 1 };
+    this.hotbar[3] = { id: 'sniper', count: 1 };
+    this.hotbar[4] = { id: 'grenade', count: 5 };
+    this.hotbar[5] = { id: 'wooden_axe', count: 1 };
+    this.hotbar[6] = { id: 'wooden_pickaxe', count: 1 };
+  }
+
+  respawn(x, y) {
+    this.x = x;
+    this.y = y;
+    this.alive = true;
+    this.health = this.maxHealth;
+    this.armor = this.maxArmor;
+    this.hitFlashTimer = 0;
+    this.deathTimer = 0;
+    this.cancelReload();
+    for (const def of Object.values(WEAPONS)) {
+      if (def.category === 'gun') {
+        this.ammo[def.id] = { mag: def.magSize, reserve: def.startReserve };
+      }
+    }
+    if (!this.hotbar[4]) {
+      this.hotbar[4] = { id: 'grenade', count: 5 };
+    }
+  }
+
+  cycleClass() {
+    const idx = PLAYER_CLASSES.indexOf(this.className);
+    this.className = PLAYER_CLASSES[(idx + 1) % PLAYER_CLASSES.length];
+    localStorage.setItem('tlr_class', this.className);
+    return this.className;
+  }
+
+  selectSlot(idx) {
+    const clamped = ((idx % 9) + 9) % 9;
+    if (clamped !== this.selectedSlot) {
+      this.selectedSlot = clamped;
+      this.cancelReload();
+    }
   }
 
   getHitbox(nx = this.x, ny = this.y) {
@@ -52,12 +153,101 @@ export class Player {
     return this.hotbar[this.selectedSlot] || null;
   }
 
+  getHeldWeapon() {
+    const held = this.getHeldItem();
+    return held && isWeaponId(held.id) ? getWeaponDef(held.id) : null;
+  }
+
+  getAmmoState(weaponId) {
+    return this.ammo[weaponId] || null;
+  }
+
+  getWeaponPivot() {
+    return { x: this.x, y: this.y - 9 };
+  }
+
+  cancelReload() {
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.reloadDuration = 0;
+    this.reloadWeaponId = null;
+  }
+
+  startReload() {
+    const w = this.getHeldWeapon();
+    if (!w || w.category !== 'gun' || this.reloading) return false;
+    const st = this.ammo[w.id];
+    if (!st || st.mag >= w.magSize || st.reserve <= 0) return false;
+
+    this.reloading = true;
+    this.reloadWeaponId = w.id;
+    this.reloadDuration = w.reloadTime;
+    this.reloadTimer = w.reloadTime;
+    return true;
+  }
+
+  _finishReload() {
+    const wid = this.reloadWeaponId;
+    const w = wid ? WEAPONS[wid] : null;
+    const st = wid ? this.ammo[wid] : null;
+    if (w && st) {
+      const needed = w.magSize - st.mag;
+      const loaded = Math.min(needed, st.reserve);
+      st.mag += loaded;
+      st.reserve -= loaded;
+    }
+    this.cancelReload();
+  }
+
+  tryFire(combat, camera, effects) {
+    const w = this.getHeldWeapon();
+    if (!w || this.fireCooldown > 0 || this.reloading) return null;
+
+    if (w.category === 'throwable') {
+      const slot = this.getHeldItem();
+      if (!slot || slot.count <= 0) return null;
+      const pivot = this.getWeaponPivot();
+      const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local');
+      slot.count -= 1;
+      if (slot.count <= 0) this.hotbar[this.selectedSlot] = null;
+      this.fireCooldown = w.fireRate;
+      this.shootAnimTimer = 0.14;
+      return res;
+    }
+
+    const st = this.ammo[w.id];
+    if (!st || st.mag <= 0) {
+      if (st && st.reserve > 0) {
+        this.startReload();
+      } else if (effects) {
+        effects.spawnFloatingText(this.x, this.y - 24, 'OUT OF AMMO', '#e67e73');
+        this.fireCooldown = 0.35;
+      }
+      return null;
+    }
+
+    st.mag -= 1;
+    this.fireCooldown = w.fireRate;
+    this.recoilOffset = Math.min(6, this.recoilOffset + w.recoil);
+    this.shootAnimTimer = 0.11;
+
+    const pivot = this.getWeaponPivot();
+    const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local');
+    if (camera) camera.triggerShake(w.shake, 0.08);
+
+    // Auto-reload when mag hits 0 and reserve remains
+    if (st.mag === 0 && st.reserve > 0) {
+      this.startReload();
+    }
+    return res;
+  }
+
   addItem(itemId, count = 1) {
     let remaining = count;
-    const isTool = TOOLS.has(itemId);
-    const maxStack = isTool ? 1 : MAX_STACK;
+    const isSingle = SINGLE_STACK.has(itemId);
+    const maxStack = isSingle ? 1 : MAX_STACK;
 
-    if (!isTool) {
+    if (!isSingle) {
       for (let i = 0; i < this.hotbar.length && remaining > 0; i++) {
         const slot = this.hotbar[i];
         if (slot && slot.id === itemId && slot.count < maxStack) {
@@ -89,14 +279,17 @@ export class Player {
         targetType === 'stump' ||
         targetType === 'driftwood' ||
         targetType === 'log_mossy' ||
-        targetType === 'bush'
+        targetType === 'bush' ||
+        targetType === 'prop'
       ) {
         return 20;
       }
       return 6;
     }
     if (id === 'wooden_pickaxe') {
-      if (targetType === 'rock' || targetType === 'boulder' || targetType === 'brazier') return 20;
+      if (targetType === 'rock' || targetType === 'boulder' || targetType === 'brazier' || targetType === 'prop') {
+        return 20;
+      }
       return 7;
     }
     return 5;
@@ -104,7 +297,7 @@ export class Player {
 
   getSwingCooldown() {
     const held = this.getHeldItem();
-    if (held && TOOLS.has(held.id)) return 0.26;
+    if (held && (held.id === 'wooden_axe' || held.id === 'wooden_pickaxe')) return 0.26;
     return 0.36;
   }
 
@@ -113,23 +306,27 @@ export class Player {
     this.actionCooldown = this.getSwingCooldown();
   }
 
-  faceToward(worldX, worldY) {
-    const dx = worldX - this.x;
-    const dy = worldY - (this.y - 4);
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      this.dir = dx < 0 ? 'left' : 'right';
-    } else {
-      this.dir = dy < 0 ? 'up' : 'down';
+  aimAt(worldX, worldY) {
+    const pivot = this.getWeaponPivot();
+    const dx = worldX - pivot.x;
+    const dy = worldY - pivot.y;
+    if (dx !== 0 || dy !== 0) {
+      this.aimAngle = Math.atan2(dy, dx);
+      this.dir = vectorToDir8(dx, dy);
     }
+  }
+
+  faceToward(worldX, worldY) {
+    this.aimAt(worldX, worldY);
   }
 
   getTargetTile(mouseWorld = null) {
     const cx = this.x;
-    const cy = this.y - 4;
+    const cy = this.y - 6;
 
     if (mouseWorld) {
       const dist = Math.hypot(mouseWorld.x - cx, mouseWorld.y - cy);
-      if (dist <= TILE_SIZE * 1.65) {
+      if (dist <= TILE_SIZE * 1.75) {
         return {
           tx: Math.floor(mouseWorld.x / TILE_SIZE),
           ty: Math.floor(mouseWorld.y / TILE_SIZE),
@@ -138,22 +335,33 @@ export class Player {
     }
 
     const reach = 14;
-    let ox = 0;
-    let oy = 0;
-    if (this.dir === 'up') oy = -reach;
-    else if (this.dir === 'down') oy = reach;
-    else if (this.dir === 'left') ox = -reach;
-    else if (this.dir === 'right') ox = reach;
-
+    const v = dir8ToVector(this.dir);
     return {
-      tx: Math.floor((cx + ox) / TILE_SIZE),
-      ty: Math.floor((cy + oy) / TILE_SIZE),
+      tx: Math.floor((cx + v.x * reach) / TILE_SIZE),
+      ty: Math.floor((cy + v.y * reach) / TILE_SIZE),
     };
   }
 
   update(dt, input, chunkManager) {
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (!this.alive) {
+      this.deathTimer += dt;
+      this.moving = false;
+      return;
+    }
     if (this.swingTimer > 0) this.swingTimer = Math.max(0, this.swingTimer - dt);
     if (this.actionCooldown > 0) this.actionCooldown = Math.max(0, this.actionCooldown - dt);
+    if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.shootAnimTimer > 0) this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
+    if (this.recoilOffset > 0) this.recoilOffset = Math.max(0, this.recoilOffset - dt * 24);
+    this.idleTimer += dt * 2.2;
+
+    if (this.reloading) {
+      this.reloadTimer -= dt;
+      if (this.reloadTimer <= 0) {
+        this._finishReload();
+      }
+    }
 
     let dx = 0;
     let dy = 0;
@@ -170,20 +378,19 @@ export class Player {
     this.moving = dx !== 0 || dy !== 0;
 
     if (this.moving) {
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        this.dir = dx < 0 ? 'left' : 'right';
-      } else {
-        this.dir = dy < 0 ? 'up' : 'down';
+      if (!this.getHeldWeapon()) {
+        this.dir = vectorToDir8(dx, dy);
+        this.aimAngle = Math.atan2(dy, dx);
       }
 
       const len = Math.hypot(dx, dy);
-      const speedMult = input.isDown('sprint') ? 1.45 : 1.0;
+      const speedMult = input.isDown('sprint') ? 1.42 : 1.0;
       const vx = (dx / len) * this.speed * speedMult * dt;
       const vy = (dy / len) * this.speed * speedMult * dt;
 
       if (this.flyMode) {
-        this.x += vx * 2.2;
-        this.y += vy * 2.2;
+        this.x += vx * 2.4;
+        this.y += vy * 2.4;
       } else {
         const hbX = this.getHitbox(this.x + vx, this.y);
         if (!chunkManager.isSolidAt(hbX.x, hbX.y, hbX.w, hbX.h)) this.x += vx;
@@ -191,53 +398,123 @@ export class Player {
         if (!chunkManager.isSolidAt(hbY.x, hbY.y, hbY.w, hbY.h)) this.y += vy;
       }
 
-      this.walkTimer += dt * (input.isDown('sprint') ? 11 : 8);
+      this.walkTimer += dt * (input.isDown('sprint') ? 12 : 9);
     } else {
       this.walkTimer = 0;
     }
   }
 
-  draw(ctx, sprites, camX, camY) {
-    // 1px swing lunge toward facing direction
-    let lungeX = 0;
-    let lungeY = 0;
-    if (this.swingTimer > 0) {
-      if (this.dir === 'left') lungeX = -1;
-      else if (this.dir === 'right') lungeX = 1;
-      else if (this.dir === 'up') lungeY = -1;
-      else lungeY = 1;
+  _drawHeldWeapon(ctx, sprites, camX, camY, weapon) {
+    const heldSprite = sprites.weapons?.[weapon.id]?.held;
+    if (!heldSprite) return;
+
+    const pivot = this.getWeaponPivot();
+    const px = Math.round(pivot.x - camX);
+    const py = Math.round(pivot.y - camY);
+    const aimLeft = Math.cos(this.aimAngle) < 0;
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(this.aimAngle);
+    if (aimLeft) ctx.scale(1, -1);
+
+    // Slight reload tilt
+    if (this.reloading) {
+      ctx.rotate(-0.45);
     }
 
-    const drawX = Math.round(this.x - this.width / 2 - camX) + lungeX;
-    const drawY = Math.round(this.y - this.height - camY) + lungeY;
+    const offsetX = 2 - this.recoilOffset;
+    const offsetY = -8;
+    ctx.drawImage(heldSprite, Math.round(offsetX), offsetY);
+    ctx.restore();
+  }
+
+  draw(ctx, sprites, camX, camY) {
+    const v = dir8ToVector(this.dir);
+    const lungeX = this.swingTimer > 0 ? Math.round(v.x * 1.5) : 0;
+    const lungeY = this.swingTimer > 0 ? Math.round(v.y * 1.5) : 0;
+
+    const drawX = Math.round(this.x - 12 - camX) + lungeX;
+    const drawY = Math.round(this.y - 22 - camY) + lungeY;
 
     // Soft ground shadow
     ctx.save();
-    ctx.fillStyle = 'rgba(8, 12, 14, 0.42)';
+    ctx.fillStyle = 'rgba(6, 10, 14, 0.44)';
     ctx.beginPath();
-    ctx.ellipse(Math.round(this.x - camX), Math.round(this.y - 1 - camY), 5, 2.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(Math.round(this.x - camX), Math.round(this.y - 1 - camY), this.alive ? 6 : 8, 2.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    let frameIdx = 0;
-    if (this.moving) {
-      frameIdx = Math.floor(this.walkTimer) % 2 === 0 ? 1 : 2;
+    const hd = sprites.playerHitDeath?.[this.className] || sprites.playerHitDeath?.ranger;
+    if (!this.alive) {
+      if (hd?.death) {
+        const dIdx = Math.min(3, Math.floor(this.deathTimer * 7));
+        ctx.drawImage(hd.death[dIdx], drawX, drawY);
+      }
+      return;
     }
-    const sprite = sprites.player[this.dir][frameIdx];
-    ctx.drawImage(sprite, drawX, drawY);
 
-    // Subtle pixel swing arc during swingTimer
+    const weapon = this.getHeldWeapon();
+    const drawWeaponBehind = weapon && Math.sin(this.aimAngle) < -0.25;
+
+    if (drawWeaponBehind) {
+      this._drawHeldWeapon(ctx, sprites, camX, camY, weapon);
+    }
+
+    let sprite = null;
+    if (this.hitFlashTimer > 0 && hd) {
+      sprite = this.hitFlashTimer > 0.09 ? hd.hitFlash : hd.hitRecoil;
+    } else {
+      let state = 'idle';
+      let frameIdx = Math.floor(this.idleTimer) % 2;
+      if (this.reloading) {
+        state = 'reload';
+        frameIdx = 0;
+      } else if (this.shootAnimTimer > 0) {
+        state = 'shoot';
+        frameIdx = 0;
+      } else if (this.swingTimer > 0) {
+        state = 'interact';
+        frameIdx = 0;
+      } else if (this.moving) {
+        state = 'walk';
+        frameIdx = Math.floor(this.walkTimer) % 4;
+      } else if (weapon) {
+        state = 'aim';
+        frameIdx = 0;
+      }
+      sprite = getPlayerSprite(sprites, this.className, this.dir, state, frameIdx);
+    }
+    if (sprite) {
+      ctx.drawImage(sprite, drawX, drawY);
+    }
+
+    if (weapon && !drawWeaponBehind) {
+      this._drawHeldWeapon(ctx, sprites, camX, camY, weapon);
+    }
+
+    // Subtle reload progress bar above head
+    if (this.reloading && this.reloadDuration > 0) {
+      const progress = 1 - Math.max(0, this.reloadTimer / this.reloadDuration);
+      const bx = Math.round(this.x - 9 - camX);
+      const by = drawY - 4;
+      ctx.fillStyle = 'rgba(10, 14, 18, 0.85)';
+      ctx.fillRect(bx - 1, by - 1, 20, 4);
+      ctx.fillStyle = '#f2c14e';
+      ctx.fillRect(bx, by, Math.round(18 * progress), 2);
+    }
+
+    // Subtle pixel swing arc during melee swingTimer
     if (this.swingTimer > 0) {
       const p = this.swingTimer / this.swingDuration;
+      const ang = Math.atan2(v.y, v.x);
       ctx.save();
-      ctx.globalAlpha = 0.7 * p;
-      ctx.fillStyle = '#f2e8cf';
-      const cx = Math.round(this.x - camX);
-      const cy = Math.round(this.y - 6 - camY);
-      if (this.dir === 'right') ctx.fillRect(cx + 6, cy - 4, 2, 8);
-      else if (this.dir === 'left') ctx.fillRect(cx - 8, cy - 4, 2, 8);
-      else if (this.dir === 'down') ctx.fillRect(cx - 4, cy + 5, 8, 2);
-      else if (this.dir === 'up') ctx.fillRect(cx - 4, cy - 9, 8, 2);
+      ctx.globalAlpha = 0.72 * p;
+      ctx.strokeStyle = '#f2e8cf';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(Math.round(this.x - camX), Math.round(this.y - 9 - camY), 10, ang - 0.65, ang + 0.65);
+      ctx.stroke();
       ctx.restore();
     }
   }

@@ -5,25 +5,58 @@ import {
   TILE_TYPE,
   WORLD_TILES,
   sampleWorldTile,
-} from './biomes.js?v=6';
-import { hash2D } from './noise.js?v=6';
+} from './biomes.js?v=9';
+import { hash2D } from './noise.js?v=9';
 import {
   convertTreeToStump,
   makeBoulderObject,
   makeBrazierObject,
+  makeBuildingObject,
   makeBushObject,
   makeDeadTreeObject,
   makeDriftwoodObject,
   makeMossyLogObject,
   makePlantObject,
+  makePropObject,
   makeRockObject,
   makeTreeObject,
   spawnDropsForObject,
-} from './objects.js?v=6';
+} from './objects.js?v=9';
 
 export const CHUNK_PX = CHUNK_TILES * TILE_SIZE; // 256 px
 export const WORLD_CHUNKS = WORLD_TILES / CHUNK_TILES; // 24
 export const WORLD_PX = WORLD_TILES * TILE_SIZE; // 6144 px
+
+// Biome-specific building pools
+const BIOME_BUILDINGS = {
+  [BIOME.DENSE_FOREST]: ['wooden_cabin', 'watchtower', 'safe_house'],
+  [BIOME.GRASSLANDS]: ['wooden_cabin', 'general_store', 'gas_station'],
+  [BIOME.SWAMP]: ['wooden_cabin', 'ruined_building', 'bunker'],
+  [BIOME.SNOW]: ['watchtower', 'bunker', 'safe_house'],
+  [BIOME.INDUSTRIAL]: ['factory', 'warehouse', 'gas_station', 'laboratory'],
+  [BIOME.ABANDONED]: ['ruined_building', 'hospital', 'barracks', 'general_store'],
+};
+
+// Biome-specific prop pools
+const BIOME_PROPS = {
+  [BIOME.DENSE_FOREST]: ['survival_tent', 'wooden_crate', 'supply_chest'],
+  [BIOME.GRASSLANDS]: ['survival_tent', 'wooden_crate', 'wooden_pallet', 'tire_stack'],
+  [BIOME.SWAMP]: ['toxic_barrel', 'wooden_crate', 'wrecked_sedan'],
+  [BIOME.SNOW]: ['survival_tent', 'ammo_crate', 'radio_dish', 'fuel_tank'],
+  [BIOME.INDUSTRIAL]: ['red_barrel', 'toxic_barrel', 'generator', 'fuel_tank', 'dumpster', 'concrete_barrier', 'wooden_pallet', 'hazard_sign'],
+  [BIOME.ABANDONED]: ['wrecked_sedan', 'military_truck', 'sandbag_pile', 'barbed_barricade', 'concrete_barrier', 'ammo_crate', 'dumpster', 'red_barrel'],
+};
+
+// Biome-specific tree indices into trees_collection.png (0..11)
+// 0:Pine, 1:TallSpruce, 2:Oak, 3:DarkOak, 4:Birch, 5:SwampCypress, 6:SnowyPine, 7:AutumnMaple, 8:Willow, 9:Mutated, 10:Dead, 11:Burned
+const BIOME_TREES = {
+  [BIOME.DENSE_FOREST]: [0, 1, 2, 3],
+  [BIOME.GRASSLANDS]: [2, 4, 7],
+  [BIOME.SWAMP]: [5, 8, 10],
+  [BIOME.SNOW]: [6, 1, 10],
+  [BIOME.INDUSTRIAL]: [10, 11],
+  [BIOME.ABANDONED]: [10, 11, 9],
+};
 
 class SpatialGrid {
   constructor(cellSize = 32) {
@@ -150,8 +183,60 @@ export class ChunkManager {
         const info = sampleWorldTile(tx, ty, this.seed);
         tiles[idx] = info.tile;
         biomes[idx] = info.biome;
-        const r = hash2D(tx, ty, this.seed + 777);
-        variants[idx] = r < 0.55 ? 0 : r < 0.78 ? 1 : r < 0.9 ? 2 : 3;
+        // 8 variants for seamless biome ground/path
+        variants[idx] = Math.floor(hash2D(tx, ty, this.seed + 777) * 8);
+      }
+    }
+
+    const occupiedTiles = new Set();
+    const markFootprint = (tx, ty, rx, ry) => {
+      for (let oy = -ry; oy <= ry; oy++) {
+        for (let ox = -rx; ox <= rx; ox++) {
+          occupiedTiles.add(`${tx + ox},${ty + oy}`);
+        }
+      }
+    };
+
+    // 0. Sparse Biome Buildings (at most 1 per chunk, only on flat dry inland tiles)
+    const bldgRoll = hash2D(cx, cy, this.seed + 3101);
+    const centerLx = 4 + Math.floor(hash2D(cx, cy, this.seed + 3102) * 8);
+    const centerLy = 4 + Math.floor(hash2D(cx, cy, this.seed + 3103) * 8);
+    const cIdx = centerLy * CHUNK_TILES + centerLx;
+    const cBiome = biomes[cIdx];
+    const bldgPool = BIOME_BUILDINGS[cBiome];
+    const bldgChance =
+      cBiome === BIOME.INDUSTRIAL || cBiome === BIOME.ABANDONED ? 0.42 :
+      cBiome === BIOME.GRASSLANDS || cBiome === BIOME.SNOW ? 0.24 : 0.18;
+
+    if (bldgPool && bldgRoll < bldgChance) {
+      const bTx = baseTx + centerLx;
+      const bTy = baseTy + centerLy;
+      // Verify 5x5 area is dry land
+      let clearDry = true;
+      for (let oy = -2; oy <= 2 && clearDry; oy++) {
+        for (let ox = -2; ox <= 2; ox++) {
+          const t = sampleWorldTile(bTx + ox, bTy + oy, this.seed).tile;
+          if (t <= TILE_TYPE.SAND) clearDry = false;
+        }
+      }
+      if (clearDry) {
+        const bKey = bldgPool[Math.floor(hash2D(cx, cy, this.seed + 3104) * bldgPool.length)];
+        const bldg = makeBuildingObject(bTx, bTy, bKey);
+        objects.push(bldg);
+        grid.insert(bldg);
+        markFootprint(bTx, bTy, 3, 3);
+
+        // Place a light source (campfire, brazier, or standing lamp) near the building entrance
+        const lampTx = bTx + 2;
+        const lampTy = bTy + 2;
+        const lightKey =
+          cBiome === BIOME.INDUSTRIAL || cBiome === BIOME.ABANDONED
+            ? 'standing_lamp'
+            : hash2D(cx, cy, this.seed + 3105) < 0.55 ? 'campfire' : 'brazier';
+        const lightObj = makeBrazierObject(lampTx, lampTy, lightKey);
+        objects.push(lightObj);
+        grid.insert(lightObj);
+        occupiedTiles.add(`${lampTx},${lampTy}`);
       }
     }
 
@@ -161,7 +246,6 @@ export class ChunkManager {
     const endCellX = Math.floor((baseTx + CHUNK_TILES - 1) / treeCellSize);
     const startCellY = Math.floor(baseTy / treeCellSize);
     const endCellY = Math.floor((baseTy + CHUNK_TILES - 1) / treeCellSize);
-    const occupiedTiles = new Set();
 
     for (let mcy = startCellY; mcy <= endCellY; mcy++) {
       for (let mcx = startCellX; mcx <= endCellX; mcx++) {
@@ -172,14 +256,22 @@ export class ChunkManager {
         if (tx < baseTx || tx >= baseTx + CHUNK_TILES || ty < baseTy || ty >= baseTy + CHUNK_TILES) {
           continue;
         }
+        if (occupiedTiles.has(`${tx},${ty}`)) continue;
+
         const idx = (ty - baseTy) * CHUNK_TILES + (tx - baseTx);
         const tile = tiles[idx];
         const biome = biomes[idx];
-        if (tile === TILE_TYPE.DEEP_WATER || tile === TILE_TYPE.SHALLOW_WATER || tile === TILE_TYPE.SAND) {
-          continue;
-        }
+        if (tile <= TILE_TYPE.SAND || tile === TILE_TYPE.BIOME_PATH) continue;
+
         const densityRoll = hash2D(mcx, mcy, this.seed + 1203);
-        const treeChance = biome === BIOME.FOREST ? 0.68 : biome === BIOME.MEADOW ? 0.16 : 0;
+        const treeChance =
+          biome === BIOME.DENSE_FOREST ? 0.62 :
+          biome === BIOME.SWAMP ? 0.36 :
+          biome === BIOME.SNOW ? 0.34 :
+          biome === BIOME.GRASSLANDS ? 0.14 :
+          biome === BIOME.ABANDONED ? 0.14 :
+          biome === BIOME.INDUSTRIAL ? 0.06 : 0;
+
         if (densityRoll < treeChance) {
           const nearWater =
             sampleWorldTile(tx - 1, ty, this.seed).tile <= TILE_TYPE.SHALLOW_WATER ||
@@ -187,11 +279,13 @@ export class ChunkManager {
             sampleWorldTile(tx, ty - 1, this.seed).tile <= TILE_TYPE.SHALLOW_WATER ||
             sampleWorldTile(tx, ty + 1, this.seed).tile <= TILE_TYPE.SHALLOW_WATER;
           if (!nearWater) {
+            const pool = BIOME_TREES[biome] || [0, 2];
             const vRoll = hash2D(tx, ty, this.seed + 1204);
+            const treeIdx = pool[Math.floor(vRoll * pool.length)];
             const obj =
-              biome === BIOME.FOREST && vRoll > 0.88
-                ? makeDeadTreeObject(tx, ty)
-                : makeTreeObject(tx, ty, biome === BIOME.MEADOW ? 2 : Math.floor(vRoll * 6));
+              treeIdx === 10 || treeIdx === 11
+                ? makeDeadTreeObject(tx, ty, treeIdx === 11)
+                : makeTreeObject(tx, ty, treeIdx);
             objects.push(obj);
             grid.insert(obj);
             occupiedTiles.add(`${tx},${ty}`);
@@ -200,7 +294,7 @@ export class ChunkManager {
       }
     }
 
-    // 2. Rocks, bushes, driftwood, and harvestable plants (ferns, tall grass, flowers, mushrooms)
+    // 2. Props, rocks, bushes, driftwood, campfires, and harvestable plants
     for (let ly = 0; ly < CHUNK_TILES; ly++) {
       for (let lx = 0; lx < CHUNK_TILES; lx++) {
         const tx = baseTx + lx;
@@ -210,17 +304,25 @@ export class ChunkManager {
         const idx = ly * CHUNK_TILES + lx;
         const tile = tiles[idx];
         const biome = biomes[idx];
-        if (tile === TILE_TYPE.DEEP_WATER || tile === TILE_TYPE.SHALLOW_WATER) continue;
 
         const roll = hash2D(tx, ty, this.seed + 1501);
         const subRoll = hash2D(tx, ty, this.seed + 1502);
 
-        if (tile === TILE_TYPE.SAND) {
+        // Lily pads in shallow swamp/coast water
+        if (tile === TILE_TYPE.SHALLOW_WATER) {
           if (roll < 0.03) {
+            objects.push(makePlantObject(tx, ty, 'lily_pad'));
+          }
+          continue;
+        }
+        if (tile === TILE_TYPE.DEEP_WATER) continue;
+
+        if (tile === TILE_TYPE.SAND) {
+          if (roll < 0.025) {
             const dw = makeDriftwoodObject(tx, ty);
             objects.push(dw);
             grid.insert(dw);
-          } else if (roll < 0.05) {
+          } else if (roll < 0.045) {
             const rock = makeRockObject(tx, ty, Math.floor(subRoll * 3));
             objects.push(rock);
             grid.insert(rock);
@@ -230,30 +332,58 @@ export class ChunkManager {
           continue;
         }
 
-        if (roll < 0.005 && biome === BIOME.FOREST && tile !== TILE_TYPE.SAND) {
+        // Biome props & vehicles
+        const propPool = BIOME_PROPS[biome];
+        const propChance =
+          biome === BIOME.INDUSTRIAL || biome === BIOME.ABANDONED ? 0.028 : 0.006;
+        if (propPool && roll < propChance && tile !== TILE_TYPE.BIOME_PATH) {
+          const propKey = propPool[Math.floor(subRoll * propPool.length)];
+          const prop = makePropObject(tx, ty, propKey);
+          objects.push(prop);
+          grid.insert(prop);
+          occupiedTiles.add(`${tx},${ty}`);
+          continue;
+        }
+
+        // Campfires / standing lamps along paths
+        if (tile === TILE_TYPE.BIOME_PATH && roll < 0.012) {
+          const lightKey =
+            biome === BIOME.INDUSTRIAL || biome === BIOME.ABANDONED
+              ? 'standing_lamp'
+              : subRoll < 0.55 ? 'campfire' : 'brazier';
+          const lightObj = makeBrazierObject(tx, ty, lightKey);
+          objects.push(lightObj);
+          grid.insert(lightObj);
+          continue;
+        }
+
+        if (tile === TILE_TYPE.BIOME_PATH) continue;
+
+        if (roll < 0.036 && (biome === BIOME.DENSE_FOREST || biome === BIOME.SNOW)) {
           const boulder = makeBoulderObject(tx, ty);
           objects.push(boulder);
           grid.insert(boulder);
-        } else if (roll < 0.024) {
+        } else if (roll < 0.052) {
           const rock = makeRockObject(tx, ty, Math.floor(subRoll * 3));
           objects.push(rock);
           grid.insert(rock);
-        } else if (roll < 0.032 && biome === BIOME.FOREST) {
+        } else if (roll < 0.062 && (biome === BIOME.DENSE_FOREST || biome === BIOME.SWAMP)) {
           const log = makeMossyLogObject(tx, ty);
           objects.push(log);
           grid.insert(log);
-        } else if (roll < 0.034 && tile === TILE_TYPE.DIRT) {
-          const brazier = makeBrazierObject(tx, ty);
-          objects.push(brazier);
-          grid.insert(brazier);
-        } else if (roll < 0.060 && (biome === BIOME.FOREST || biome === BIOME.MEADOW)) {
-          const bush = makeBushObject(tx, ty, subRoll < 0.7);
+        } else if (roll < 0.090 && (biome === BIOME.DENSE_FOREST || biome === BIOME.GRASSLANDS)) {
+          const bush = makeBushObject(tx, ty, subRoll < 0.65, biome === BIOME.GRASSLANDS && subRoll > 0.75);
           objects.push(bush);
           grid.insert(bush);
-        } else if (roll < 0.135) {
-          if (biome === BIOME.MEADOW) {
+        } else if (roll < 0.16 && biome !== BIOME.INDUSTRIAL) {
+          if (biome === BIOME.GRASSLANDS) {
             const subtype = subRoll < 0.55 ? 'flower' : 'grass_tall';
             objects.push(makePlantObject(tx, ty, subtype, Math.floor(subRoll * 4)));
+          } else if (biome === BIOME.SWAMP) {
+            const subtype = subRoll < 0.5 ? 'reeds' : subRoll < 0.8 ? 'mushroom' : 'toadstool';
+            objects.push(makePlantObject(tx, ty, subtype, Math.floor(subRoll * 4)));
+          } else if (biome === BIOME.SNOW) {
+            if (subRoll < 0.35) objects.push(makePlantObject(tx, ty, 'grass_tall', 0));
           } else {
             const subtype =
               subRoll < 0.35 ? 'fern' : subRoll < 0.65 ? 'grass_tall' : subRoll < 0.85 ? 'mushroom' : 'toadstool';
@@ -275,39 +405,69 @@ export class ChunkManager {
   }
 
   _renderChunkGround(chunk) {
-    const { ctx, tiles, variants } = chunk;
+    const { ctx, tiles, variants, biomes, cx, cy } = chunk;
     ctx.clearRect(0, 0, CHUNK_PX, CHUNK_PX);
     chunk.hasWater = false;
+
+    const baseTx = cx * CHUNK_TILES;
+    const baseTy = cy * CHUNK_TILES;
 
     for (let ly = 0; ly < CHUNK_TILES; ly++) {
       for (let lx = 0; lx < CHUNK_TILES; lx++) {
         const idx = ly * CHUNK_TILES + lx;
         const tile = tiles[idx];
         const variant = variants[idx];
+        const biome = biomes[idx];
         const dx = lx * TILE_SIZE;
         const dy = ly * TILE_SIZE;
 
         if (tile === TILE_TYPE.DEEP_WATER || tile === TILE_TYPE.SHALLOW_WATER) {
           chunk.hasWater = true;
           continue;
-        } else if (tile === TILE_TYPE.SAND) {
-          ctx.drawImage(this.sprites.sand[variant % this.sprites.sand.length], dx, dy);
-        } else if (tile === TILE_TYPE.MEADOW_GRASS) {
-          const mg = this.sprites.meadowGrass;
-          ctx.drawImage(mg[variant % mg.length], dx, dy);
-        } else if (tile === TILE_TYPE.DIRT) {
-          const pathImg = variant === 1 && this.sprites.tilePathMoss
-            ? this.sprites.tilePathMoss
-            : this.sprites.dirt[variant % this.sprites.dirt.length];
-          ctx.drawImage(pathImg, dx, dy);
-        } else if (tile === TILE_TYPE.MOSS_GROUND && this.sprites.tileMoss) {
-          ctx.drawImage(this.sprites.tileMoss, dx, dy);
-        } else if (tile === TILE_TYPE.LEAVES_GROUND && this.sprites.tileLeaves) {
-          ctx.drawImage(this.sprites.tileLeaves, dx, dy);
-        } else if (tile === TILE_TYPE.MUD && this.sprites.tileMud) {
-          ctx.drawImage(this.sprites.tileMud, dx, dy);
+        }
+
+        if (tile === TILE_TYPE.SAND) {
+          const arr = this.sprites.terrain?.beach || this.sprites.sand;
+          ctx.drawImage(arr[variant % arr.length], dx, dy);
+          continue;
+        }
+
+        if (tile === TILE_TYPE.MUD) {
+          const arr = this.sprites.terrain?.mud;
+          if (arr) ctx.drawImage(arr[variant % arr.length], dx, dy);
+          else if (this.sprites.tileMud) ctx.drawImage(this.sprites.tileMud, dx, dy);
+          continue;
+        }
+
+        const biomeSheet = this.sprites.biomes?.[biome] || this.sprites.biomes?.dense_forest;
+
+        if (tile === TILE_TYPE.BIOME_PATH) {
+          if (biomeSheet?.path) {
+            ctx.drawImage(biomeSheet.path[variant % biomeSheet.path.length], dx, dy);
+          } else {
+            ctx.drawImage(this.sprites.dirt[variant % this.sprites.dirt.length], dx, dy);
+          }
+          continue;
+        }
+
+        // Standard biome ground (8 seamless variants)
+        if (biomeSheet?.ground) {
+          ctx.drawImage(biomeSheet.ground[variant % biomeSheet.ground.length], dx, dy);
         } else {
           ctx.drawImage(this.sprites.forestGrass[variant % this.sprites.forestGrass.length], dx, dy);
+        }
+
+        // Subtle biome-specific ground decal (Row 2) on ~7% of empty ground tiles
+        const tx = baseTx + lx;
+        const ty = baseTy + ly;
+        const decalRoll = hash2D(tx, ty, this.seed + 2209);
+        if (biomeSheet && decalRoll < 0.065) {
+          const isFlora = decalRoll < 0.04;
+          const pool = isFlora ? biomeSheet.flora : biomeSheet.rocks;
+          if (pool && pool.length > 0) {
+            const dIdx = Math.floor(hash2D(tx, ty, this.seed + 2210) * pool.length);
+            ctx.drawImage(pool[dIdx], dx, dy);
+          }
         }
       }
     }
@@ -374,15 +534,14 @@ export class ChunkManager {
     const cy = Math.floor(ty / CHUNK_TILES);
     const chunk = this.chunks.get(this._chunkKey(cx, cy));
     if (!chunk) return null;
-    return chunk.objects.find((o) => o.tx === tx && o.ty === ty) || null;
+    return chunk.objects.find((o) => o.tx === tx && o.ty === ty && !o.indestructible) || null;
   }
 
   damageObject(obj, damage, effects) {
-    if (!obj) return false;
+    if (!obj || obj.indestructible) return false;
     obj.hitFlash = 0.09;
     obj.shakeTimer = 0.12;
 
-    // Picking berries from a berry bush without destroying it
     if (obj.type === 'bush' && obj.hasBerries) {
       obj.hasBerries = false;
       obj.regrowTimer = 45;
@@ -511,27 +670,27 @@ export class ChunkManager {
                 const leftLand = this.getTileInfo(tx - 1, ty).tile > TILE_TYPE.SHALLOW_WATER;
                 const rightLand = this.getTileInfo(tx + 1, ty).tile > TILE_TYPE.SHALLOW_WATER;
                 if (upLand) {
-                  ctx.fillStyle = '#3d2f22';
+                  ctx.fillStyle = '#332922';
                   ctx.fillRect(dx, dy, TILE_SIZE, 2);
-                  ctx.fillStyle = '#a8dcf0';
+                  ctx.fillStyle = '#9bd4eb';
                   ctx.fillRect(dx, dy + 2, TILE_SIZE, 1);
                 }
                 if (downLand) {
-                  ctx.fillStyle = '#3d2f22';
+                  ctx.fillStyle = '#332922';
                   ctx.fillRect(dx, dy + TILE_SIZE - 2, TILE_SIZE, 2);
-                  ctx.fillStyle = '#89c4de';
+                  ctx.fillStyle = '#7bbad6';
                   ctx.fillRect(dx, dy + TILE_SIZE - 3, TILE_SIZE, 1);
                 }
                 if (leftLand) {
-                  ctx.fillStyle = '#3d2f22';
+                  ctx.fillStyle = '#332922';
                   ctx.fillRect(dx, dy, 2, TILE_SIZE);
-                  ctx.fillStyle = '#a8dcf0';
+                  ctx.fillStyle = '#9bd4eb';
                   ctx.fillRect(dx + 2, dy, 1, TILE_SIZE);
                 }
                 if (rightLand) {
-                  ctx.fillStyle = '#3d2f22';
+                  ctx.fillStyle = '#332922';
                   ctx.fillRect(dx + TILE_SIZE - 2, dy, 2, TILE_SIZE);
-                  ctx.fillStyle = '#89c4de';
+                  ctx.fillStyle = '#7bbad6';
                   ctx.fillRect(dx + TILE_SIZE - 3, dy, 1, TILE_SIZE);
                 }
               }
@@ -545,7 +704,7 @@ export class ChunkManager {
   }
 
   getVisibleObjects(camX, camY, viewW, viewH) {
-    const pad = 40;
+    const pad = 72;
     const minCx = Math.max(0, Math.floor((camX - pad) / CHUNK_PX));
     const maxCx = Math.min(WORLD_CHUNKS - 1, Math.floor((camX + viewW + pad) / CHUNK_PX));
     const minCy = Math.max(0, Math.floor((camY - pad) / CHUNK_PX));
@@ -556,7 +715,12 @@ export class ChunkManager {
       for (let cx = minCx; cx <= maxCx; cx++) {
         const chunk = this.getOrCreateChunk(cx, cy);
         for (const obj of chunk.objects) {
-          if (obj.x + obj.width >= camX - pad && obj.x <= camX + viewW + pad && obj.y + obj.height >= camY - pad && obj.y <= camY + viewH + pad) {
+          if (
+            obj.x + obj.width >= camX - pad &&
+            obj.x <= camX + viewW + pad &&
+            obj.y + obj.height >= camY - pad &&
+            obj.y <= camY + viewH + pad
+          ) {
             visible.push(obj);
           }
         }
@@ -567,9 +731,19 @@ export class ChunkManager {
 
   _getObjectSprite(obj) {
     if (obj.type === 'tree') return this.sprites.trees[obj.variant % this.sprites.trees.length];
-    if (obj.type === 'dead_tree') return this.sprites.deadTree || this.sprites.trees[0];
+    if (obj.type === 'dead_tree') {
+      return obj.burned ? (this.sprites.burnedTree || this.sprites.deadTree) : (this.sprites.deadTree || this.sprites.trees[0]);
+    }
     if (obj.type === 'boulder') return this.sprites.boulderMoss || this.sprites.rock;
-    if (obj.type === 'brazier') return this.sprites.brazier;
+    if (obj.type === 'brazier') {
+      return this.sprites.buildables?.[obj.subtype] || this.sprites.brazier;
+    }
+    if (obj.type === 'building') {
+      return this.sprites.buildings?.[obj.subtype] || null;
+    }
+    if (obj.type === 'prop') {
+      return this.sprites.props?.[obj.subtype] || null;
+    }
     if (obj.type === 'log_mossy') return this.sprites.logMossy || this.sprites.driftwood;
     if (obj.type === 'stump') return this.sprites.stump;
     if (obj.type === 'sapling') return this.sprites.sapling;
@@ -578,6 +752,7 @@ export class ChunkManager {
       return rocks[(obj.variant || 0) % rocks.length];
     }
     if (obj.type === 'bush') {
+      if (obj.autumn && this.sprites.bushAutumn) return this.sprites.bushAutumn;
       return obj.hasBerries ? this.sprites.bushBerries : (this.sprites.bushBare || this.sprites.bushPlain);
     }
     if (obj.type === 'driftwood') return this.sprites.driftwood;
@@ -585,6 +760,7 @@ export class ChunkManager {
       if (obj.subtype === 'fern') return this.sprites.fern;
       if (obj.subtype === 'grass_tall') return this.sprites.grassTall;
       if (obj.subtype === 'reeds') return this.sprites.reeds;
+      if (obj.subtype === 'lily_pad') return this.sprites.lilyPad || this.sprites.reeds;
       if (obj.subtype === 'mushroom') return this.sprites.mushroom;
       if (obj.subtype === 'toadstool') return this.sprites.toadstool;
       if (obj.subtype === 'flower') return this.sprites.flowers[(obj.variant || 0) % this.sprites.flowers.length];
@@ -599,7 +775,7 @@ export class ChunkManager {
 
     if (obj.shadow) {
       ctx.save();
-      ctx.fillStyle = 'rgba(8, 12, 14, 0.36)';
+      ctx.fillStyle = 'rgba(6, 10, 14, 0.36)';
       ctx.beginPath();
       ctx.ellipse(dx + obj.shadow.ox, dy + obj.shadow.oy, obj.shadow.rx, obj.shadow.ry, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -609,15 +785,16 @@ export class ChunkManager {
     const sprite = this._getObjectSprite(obj);
     if (sprite) {
       if (obj.type === 'brazier') {
-        const cx = dx + 8;
-        const cy = dy + 10;
-        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 46);
-        grad.addColorStop(0, 'rgba(255, 190, 90, 0.34)');
+        const cx = dx + 16;
+        const cy = dy + 18;
+        const r = obj.lightRadius || 56;
+        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+        grad.addColorStop(0, obj.lightMask === 'lamp' ? 'rgba(255, 232, 165, 0.34)' : 'rgba(255, 178, 76, 0.38)');
         grad.addColorStop(1, 'rgba(255, 140, 40, 0)');
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = grad;
-        ctx.fillRect(cx - 46, cy - 46, 92, 92);
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
         ctx.restore();
       }
       ctx.drawImage(sprite, dx, dy);

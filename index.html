@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>The Long Rain — Mini Survival</title>
-  <link rel="stylesheet" href="./css/style.css?v=6" />
+  <title>The Long Rain — Tactical Survival</title>
+  <link rel="stylesheet" href="./css/style.css?v=11" />
 </head>
 <body>
   <div id="game-container">
@@ -13,13 +13,26 @@
     <div id="hud-overlay">
       <div class="hud-top">
         <div class="hud-stats pixel-panel">
-          <div id="hud-hearts" class="stat-row" aria-label="Health"></div>
-          <div id="hud-hunger" class="stat-row" aria-label="Hunger"></div>
+          <div class="bar-row">
+            <span class="bar-label hp">HP</span>
+            <div class="bar-track"><div id="hud-hp-fill" class="bar-fill hp" style="width:100%"></div></div>
+            <span id="hud-hp-text" class="bar-val">100/100</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label ar">AR</span>
+            <div class="bar-track"><div id="hud-ar-fill" class="bar-fill ar" style="width:100%"></div></div>
+            <span id="hud-ar-text" class="bar-val">50/50</span>
+          </div>
+          <div class="bar-row compact">
+            <span class="bar-label fd">FD</span>
+            <div class="bar-track"><div id="hud-fd-fill" class="bar-fill fd" style="width:100%"></div></div>
+            <span id="hud-fd-text" class="bar-val">20/20</span>
+          </div>
         </div>
 
         <div class="hud-info pixel-panel">
-          <div id="hud-clock" class="hud-clock">☀ Day 1 • 06:43</div>
-          <div id="hud-biome" class="hud-biome">Whisper Forest</div>
+          <div id="hud-clock" class="hud-clock">☀ Day 1 • 08:10</div>
+          <div id="hud-biome" class="hud-biome">Dense Forest</div>
           <button id="net-btn" type="button" class="net-btn">● Offline (Play Online)</button>
         </div>
       </div>
@@ -35,6 +48,19 @@
         </div>
       </div>
 
+      <div id="hud-killfeed" class="hud-killfeed" aria-live="polite"></div>
+
+      <div id="hit-vignette" class="hit-vignette hidden"></div>
+
+      <div id="death-overlay" class="death-overlay hidden">
+        <div class="death-card pixel-panel">
+          <div class="death-title">YOU DIED</div>
+          <div id="death-by" class="death-by">Eliminated</div>
+          <div id="death-timer" class="death-timer">Respawning in 4.0s...</div>
+          <button id="respawn-btn" type="button" class="respawn-btn" disabled>RESPAWN</button>
+        </div>
+      </div>
+
       <div id="hud-debug" class="hud-debug pixel-panel hidden"></div>
 
       <div id="touch-controls" class="touch-controls hidden">
@@ -43,19 +69,30 @@
         </div>
         <div class="touch-buttons">
           <button id="touch-sprint" type="button" class="touch-btn small">RUN</button>
-          <button id="touch-hit" type="button" class="touch-btn">USE</button>
+          <button id="touch-hit" type="button" class="touch-btn">FIRE</button>
         </div>
       </div>
 
       <div class="hud-bottom">
+        <div class="hud-bottom-spacer"></div>
         <div id="hud-hotbar" class="hotbar pixel-panel" aria-label="Hotbar"></div>
+        <div id="hud-weapon" class="hud-weapon pixel-panel">
+          <div class="weapon-header">
+            <canvas id="hud-weapon-icon" class="weapon-icon-canvas" width="32" height="16"></canvas>
+            <div class="weapon-meta">
+              <div id="hud-weapon-name" class="weapon-name">9mm Pistol</div>
+              <div id="hud-weapon-ammo" class="weapon-ammo">12 <span class="ammo-sep">/</span> <span class="ammo-res">72</span></div>
+            </div>
+          </div>
+          <div id="hud-reload-wrap" class="reload-bar-wrap hidden">
+            <div id="hud-reload-fill" class="reload-bar-fill"></div>
+          </div>
+          <div id="hud-weapon-hint" class="weapon-hint">[LMB] Fire • [R] Reload</div>
+        </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=6"></script>
+  <script type="module" src="./js/main.js?v=11"></script>
 </body>
 </html>
-
-
-

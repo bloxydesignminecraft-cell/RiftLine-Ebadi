@@ -16,6 +16,7 @@ const CODE_TO_ACTION = {
   KeyD: 'right',
   ArrowRight: 'right',
   Space: 'action',
+  KeyR: 'reload',
   KeyE: 'interact',
   KeyI: 'inventory',
   Tab: 'inventory',
@@ -40,6 +41,8 @@ const KEY_FALLBACK_TO_ACTION = {
   D: 'right',
   ArrowRight: 'right',
   ' ': 'action',
+  r: 'reload',
+  R: 'reload',
   e: 'interact',
   E: 'interact',
   i: 'inventory',
@@ -75,7 +78,9 @@ export class Input {
       x: 0,
       y: 0,
       leftDown: false,
+      justPressedLeft: false,
       rightDown: false,
+      moved: false,
     };
     this.virtualMove = null;
 
@@ -144,7 +149,10 @@ export class Input {
 
     this.canvas.addEventListener('pointerdown', (e) => {
       this.focusCanvas();
-      if (e.button === 0) this.mouse.leftDown = true;
+      if (e.button === 0) {
+        if (!this.mouse.leftDown) this.mouse.justPressedLeft = true;
+        this.mouse.leftDown = true;
+      }
       if (e.button === 2) this.mouse.rightDown = true;
     });
 
@@ -157,6 +165,7 @@ export class Input {
       const rect = this.canvas.getBoundingClientRect();
       this.mouse.x = e.clientX - rect.left;
       this.mouse.y = e.clientY - rect.top;
+      this.mouse.moved = true;
     });
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -205,6 +214,7 @@ export class Input {
   endFrame() {
     this.justPressedActions.clear();
     this.justPressedCodes.clear();
+    this.mouse.justPressedLeft = false;
     this.wheelDelta = 0;
   }
 }

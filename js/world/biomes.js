@@ -1,4 +1,4 @@
-import { fbm2D, hash2D } from './noise.js?v=5';
+import { fbm2D, hash2D } from './noise.js?v=9';
 
 export const TILE_SIZE = 16;
 export const CHUNK_TILES = 16;
@@ -7,32 +7,37 @@ export const WORLD_TILES = 384; // 24 x 24 chunks = 6144 x 6144 px
 export const BIOME = {
   OCEAN: 'ocean',
   COAST: 'coast',
-  MEADOW: 'meadow',
-  FOREST: 'forest',
+  DENSE_FOREST: 'dense_forest',
+  SWAMP: 'swamp',
+  GRASSLANDS: 'grasslands',
+  SNOW: 'snow',
+  INDUSTRIAL: 'industrial',
+  ABANDONED: 'abandoned',
 };
 
 export const TILE_TYPE = {
   DEEP_WATER: 0,
   SHALLOW_WATER: 1,
   SAND: 2,
-  MEADOW_GRASS: 3,
-  FOREST_GRASS: 4,
-  DIRT: 5,
-  MOSS_GROUND: 6,
-  LEAVES_GROUND: 7,
-  MUD: 8,
-  BRIDGE: 9,
+  BIOME_GROUND: 3,
+  BIOME_PATH: 4,
+  MUD: 5,
+  BRIDGE: 6,
 };
 
 export const BIOME_COLORS = {
-  ocean: '#122940',
-  coast: '#8c7e5d',
-  meadow: '#2f5e36',
-  forest: '#1b3823',
+  ocean: '#102438',
+  coast: '#948665',
+  dense_forest: '#1b3823',
+  swamp: '#253624',
+  grasslands: '#396634',
+  snow: '#b9ccd6',
+  industrial: '#4a4e54',
+  abandoned: '#444640',
 };
 
 /**
- * Samples deterministic elevation, moisture, temperature, biome, and ground tile
+ * Samples deterministic elevation, moisture, temperature, urbanity, biome, and ground tile
  * at world tile coordinates (tx, ty).
  */
 export function sampleWorldTile(tx, ty, seed) {
@@ -50,62 +55,64 @@ export function sampleWorldTile(tx, ty, seed) {
   const falloff = Math.pow(Math.max(0, dist), 2.1) * 0.85;
   const elevation = baseElev - falloff;
 
-  const moisture = fbm2D(tx * 0.014, ty * 0.014, seed + 202, 3);
-  const temperature = fbm2D(tx * 0.012, ty * 0.012, seed + 303, 3);
-  const dither = (hash2D(tx, ty, seed + 404) - 0.5) * 0.045;
+  const moisture = fbm2D(tx * 0.012, ty * 0.012, seed + 202, 3);
+  const temperature = fbm2D(tx * 0.010, ty * 0.010, seed + 303, 3) - ny * 0.16;
+  const urban = fbm2D(tx * 0.014, ty * 0.014, seed + 419, 3);
+  const dither = (hash2D(tx, ty, seed + 404) - 0.5) * 0.035;
 
   // River / creek carving on land
   const riverNoise = Math.abs(fbm2D(tx * 0.016, ty * 0.016, seed + 505, 3) - 0.5);
-  const isRiver = elevation > 0.22 && riverNoise < 0.014;
+  const isRiver = elevation > 0.22 && riverNoise < 0.013;
 
-  let biome = BIOME.FOREST;
-  let tile = TILE_TYPE.FOREST_GRASS;
+  let biome = BIOME.DENSE_FOREST;
+  let tile = TILE_TYPE.BIOME_GROUND;
 
-  if (elevation < 0.14) {
+  if (elevation < 0.13) {
     biome = BIOME.OCEAN;
     tile = TILE_TYPE.DEEP_WATER;
-  } else if (elevation < 0.20 || isRiver) {
+  } else if (elevation < 0.19 || isRiver) {
     biome = BIOME.COAST;
     tile = TILE_TYPE.SHALLOW_WATER;
-  } else if (elevation < 0.265 + dither * 0.4) {
+  } else if (elevation < 0.245 + dither * 0.4) {
     biome = BIOME.COAST;
     tile = TILE_TYPE.SAND;
   } else {
-    // Smooth blended transition between Bloom Meadows and Whisper Forest
-    const forestScore = moisture + (0.55 - temperature) * 0.3 + dither;
-    if (forestScore < 0.51) {
-      biome = BIOME.MEADOW;
-      tile = TILE_TYPE.MEADOW_GRASS;
+    if (temperature + dither < 0.34) {
+      biome = BIOME.SNOW;
+    } else if (urban + dither > 0.61) {
+      biome = moisture > 0.50 ? BIOME.ABANDONED : BIOME.INDUSTRIAL;
+    } else if (moisture + dither > 0.60) {
+      biome = BIOME.SWAMP;
+    } else if (moisture + dither < 0.45) {
+      biome = BIOME.GRASSLANDS;
     } else {
-      biome = BIOME.FOREST;
-      tile = TILE_TYPE.FOREST_GRASS;
+      biome = BIOME.DENSE_FOREST;
+    }
+    tile = TILE_TYPE.BIOME_GROUND;
+  }
+
+  // Trails, roads, ice paths, or steel walkways
+  if (tile === TILE_TYPE.BIOME_GROUND) {
+    const roadNoise = Math.abs(fbm2D(tx * 0.013, ty * 0.013, seed + 887, 2) - 0.5);
+    const isTrail =
+      (riverNoise >= 0.013 && riverNoise < 0.022 && moisture > 0.38) ||
+      roadNoise < 0.016;
+
+    if (isTrail) {
+      tile = TILE_TYPE.BIOME_PATH;
+    } else if (biome === BIOME.SWAMP && riverNoise >= 0.013 && riverNoise < 0.034) {
+      tile = TILE_TYPE.MUD;
     }
   }
 
-  // Subtle dirt/stepping-stone trails & natural forest patches (moss, fallen leaves, mud)
-  if (
-    (tile === TILE_TYPE.FOREST_GRASS || tile === TILE_TYPE.MEADOW_GRASS) &&
-    riverNoise >= 0.014 &&
-    riverNoise < 0.023 &&
-    moisture > 0.40
-  ) {
-    tile = TILE_TYPE.DIRT;
-  } else if (tile === TILE_TYPE.FOREST_GRASS) {
-    const patch = fbm2D(tx * 0.055, ty * 0.055, seed + 613, 2);
-    if (patch > 0.64) tile = TILE_TYPE.MOSS_GROUND;
-    else if (patch < 0.34) tile = TILE_TYPE.LEAVES_GROUND;
-    else if (riverNoise >= 0.014 && riverNoise < 0.028 && moisture > 0.56) tile = TILE_TYPE.MUD;
-  }
-
-  return { biome, tile, elevation, moisture, temperature };
+  return { biome, tile, elevation, moisture, temperature, urban };
 }
 
 /**
- * Finds a guaranteed dry land spawn near the southern/eastern coast or central clearing.
+ * Finds a guaranteed dry land spawn near the center of the island.
  */
 export function findSafeSpawn(seed) {
   const center = Math.floor(WORLD_TILES / 2);
-  // Search outward in a spiral for a dry meadow/coast/forest tile
   for (let radius = 0; radius < 120; radius++) {
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
@@ -114,16 +121,14 @@ export function findSafeSpawn(seed) {
         const ty = center + dy;
         const info = sampleWorldTile(tx, ty, seed);
         if (
-          info.tile === TILE_TYPE.MEADOW_GRASS ||
-          info.tile === TILE_TYPE.SAND ||
-          info.tile === TILE_TYPE.FOREST_GRASS
+          info.tile >= TILE_TYPE.SAND &&
+          (info.biome === BIOME.DENSE_FOREST || info.biome === BIOME.GRASSLANDS || info.biome === BIOME.ABANDONED)
         ) {
-          // Check 3x3 neighborhood is also dry
           let allDry = true;
-          for (let oy = -1; oy <= 1 && allDry; oy++) {
-            for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -2; oy <= 2 && allDry; oy++) {
+            for (let ox = -2; ox <= 2; ox++) {
               const n = sampleWorldTile(tx + ox, ty + oy, seed);
-              if (n.tile === TILE_TYPE.DEEP_WATER || n.tile === TILE_TYPE.SHALLOW_WATER) {
+              if (n.tile <= TILE_TYPE.SHALLOW_WATER) {
                 allDry = false;
                 break;
               }
