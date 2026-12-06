@@ -1,18 +1,13 @@
 /**
- * Centralized UI and game strings for localization (e.g., future Persian translation).
+ * Centralized UI and game strings.
  */
 export const STRINGS = {
   gameTitle: 'The Long Rain',
   dayLabel: 'Day',
   biomes: {
-    ocean: 'Deep Ocean',
-    coast: 'Sunken Coast',
-    dense_forest: 'Dense Forest',
-    swamp: 'Murky Swamp',
-    grasslands: 'Open Grasslands',
-    snow: 'Snowy Region',
-    industrial: 'Industrial Zone',
-    abandoned: 'Abandoned Zone',
+    dense_forest: 'Outpost Alpha',
+    abandoned: 'Dark Compound',
+    industrial: 'Industrial Arena',
   },
   timePhases: {
     dawn: 'Dawn',
@@ -24,33 +19,17 @@ export const STRINGS = {
     deepNight: 'Deep Night',
   },
   items: {
-    wood: 'Wood',
-    plank: 'Plank',
-    stick: 'Stick',
-    stone: 'Stone',
-    flint: 'Flint',
-    scrap_metal: 'Scrap Metal',
-    cloth: 'Cloth',
-    berries: 'Berries',
-    apple: 'Apple',
-    pine_cone: 'Pine Cone',
-    plant_fiber: 'Plant Fiber',
-    mushroom: 'Mushroom',
-    toadstool: 'Red Toadstool',
-    flower: 'Wildflower',
-    wooden_axe: 'Wooden Axe',
-    wooden_pickaxe: 'Wooden Pickaxe',
     pistol: '9mm Pistol',
     shotgun: 'Pump Shotgun',
     ak_rifle: 'AK-47 Rifle',
     sniper: 'Sniper Rifle',
     grenade: 'Frag Grenade',
+    medkit: 'Medkit',
+    armor_plate: 'Armor Plate',
+    ammo_pack: 'Ammo Pack',
   },
   debug: {
-    title: 'DEBUG (F3)',
-    controlsHint: '[T] +2h  [F] Fly  [B] Biome TP  [C] Class  [G] Starter Gear',
-  },
-  hud: {
-    hotbarHint: 'WASD: Move | LMB/Space: Use | 1-9/Wheel: Slot | F3: Debug',
+    title: 'DEBUG (F3 - LOCALHOST ONLY)',
+    controlsHint: '[T] +2h  [F] Fly  [C] Class  [G] Ammo & Grenades',
   },
 };

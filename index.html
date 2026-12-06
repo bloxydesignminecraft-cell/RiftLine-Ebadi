@@ -2,9 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#070a12" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <title>The Long Rain — Tactical Survival</title>
-  <link rel="stylesheet" href="./css/style.css?v=18" />
+  <link rel="stylesheet" href="./css/style.css?v=20" />
 </head>
 <body>
   <div id="game-container">
@@ -16,8 +20,9 @@
       <canvas id="menu-rain-canvas" class="menu-rain-canvas"></canvas>
       <div class="menu-vignette"></div>
 
-      <img class="menu-side-art left" src="./assets/remake/menu/menu_side_left.png" alt="Ranger Survivor" />
-      <img class="menu-side-art right" src="./assets/remake/menu/menu_side_right.png" alt="Stalker Sniper" />
+      <!-- Loaded lazily ONLY on desktop (>900px) via menu.js to save mobile bandwidth -->
+      <img class="menu-side-art left" data-src="./assets/remake/menu/menu_side_left.png" alt="Ranger Survivor" />
+      <img class="menu-side-art right" data-src="./assets/remake/menu/menu_side_right.png" alt="Stalker Sniper" />
 
       <div class="menu-center">
         <img class="menu-logo" src="./assets/remake/menu/menu_logo.png" alt="The Long Rain" />
@@ -29,10 +34,10 @@
             <span class="tactical-title">MAIN MENU</span>
             <span class="tactical-dots"><i></i><i></i><i></i></span>
           </div>
-          <div class="tactical-body">
+          <div class="tactical-body menu-scroll-body">
             <button id="menu-btn-connect" type="button" class="tactical-row-btn primary">
               <span class="row-pill gold"></span>
-              <span class="row-text">CONNECT TO SERVER</span>
+              <span class="row-text">PLAY / SELECT SECTOR</span>
               <span class="row-chevron">&gt;</span>
             </button>
 
@@ -44,14 +49,28 @@
 
             <div id="menu-controls-box" class="menu-controls-box hidden">
               <div><strong>WASD</strong> Move &nbsp;•&nbsp; <strong>MOUSE</strong> 360° Aim &nbsp;•&nbsp; <strong>LMB</strong> Fire</div>
-              <div><strong>1–5</strong> Weapons &nbsp;•&nbsp; <strong>R</strong> Reload &nbsp;•&nbsp; <strong>SHIFT</strong> Sprint</div>
+              <div><strong>1–9</strong> Weapons &nbsp;•&nbsp; <strong>R</strong> Reload &nbsp;•&nbsp; <strong>SHIFT</strong> Sprint &nbsp;•&nbsp; <strong>E</strong> Open/Revive</div>
+              <div><strong>TAB</strong> Scoreboard &nbsp;•&nbsp; <strong>I</strong> Inventory &nbsp;•&nbsp; <strong>ESC / P</strong> Pause</div>
+              <div class="fa-font" style="margin-top:4px;color:#cbd5e1;">موبایل: جوی‌استیک چپ حرکت، جوی‌استیک راست نشونه‌گیری و شلیک.</div>
+            </div>
+
+            <button id="menu-btn-stats" type="button" class="tactical-row-btn">
+              <span class="row-pill purple"></span>
+              <span class="row-text">CAREER STATS</span>
+              <span class="row-chevron">&gt;</span>
+            </button>
+
+            <div id="menu-stats-box" class="menu-controls-box menu-stats-box hidden"></div>
+
+            <div id="ios-fs-hint" class="ios-fs-hint fa-font hidden">
+              برای اجرای فول‌اسکرین در آیفون، دکمه Share و سپس Add to Home Screen را بزنید.
             </div>
           </div>
-          <div class="tactical-footer">
+          <div class="tactical-footer sticky-footer">
             <span id="menu-server-status" class="menu-server-status"><span class="status-dot waking"></span> CHECKING SERVER...</span>
             <div style="display:flex;align-items:center;gap:6px;">
               <button id="menu-fs-btn" type="button" class="mini-hud-btn" title="Fullscreen">⛶ FULLSCREEN</button>
-              <span class="menu-ver">v1.0 PVP</span>
+              <span class="menu-ver">v2.0</span>
             </div>
           </div>
         </div>
@@ -63,12 +82,12 @@
             <span class="tactical-title">MP LOBBY • CALLSIGN</span>
             <span class="tactical-dots"><i></i><i></i><i></i></span>
           </div>
-          <div class="tactical-body">
-            <label class="menu-field-label" for="menu-name-input">ENTER SURVIVOR NAME (REQUIRED)</label>
-            <input id="menu-name-input" class="menu-input" type="text" maxlength="16" autocomplete="off" placeholder="e.g. Ghost_01" />
+          <div class="tactical-body menu-scroll-body">
+            <label class="menu-field-label" for="menu-name-input">ENTER SURVIVOR NAME (EN / FA)</label>
+            <input id="menu-name-input" class="menu-input fa-font" type="text" maxlength="16" autocomplete="off" placeholder="e.g. Ghost_01" />
             <div id="menu-name-error" class="menu-field-msg">Required: 3–16 letters or numbers</div>
 
-            <div class="menu-field-label" style="margin-top:6px;">SELECT SURVIVOR CLASS</div>
+            <div class="menu-field-label" style="margin-top:4px;">SELECT SURVIVOR CLASS</div>
             <div id="menu-class-grid" class="menu-class-grid"></div>
 
             <details class="menu-advanced">
@@ -76,7 +95,7 @@
               <input id="menu-server-input" class="menu-input small" type="text" placeholder="wss://mini-survival-ws.onrender.com" />
             </details>
           </div>
-          <div class="tactical-footer">
+          <div class="tactical-footer sticky-footer">
             <button id="menu-name-continue" type="button" class="footer-action confirm" disabled>✓ CONTINUE</button>
             <button id="menu-name-back" type="button" class="footer-action back">&lt; BACK</button>
           </div>
@@ -89,12 +108,12 @@
             <span class="tactical-title">WORLD MAP • SELECT SECTOR</span>
             <span class="tactical-dots"><i></i><i></i><i></i></span>
           </div>
-          <div class="tactical-body">
+          <div class="tactical-body menu-scroll-body">
             <div id="menu-map-grid" class="menu-map-grid"></div>
             <div id="menu-deploy-status" class="menu-deploy-status"></div>
             <button id="menu-offline-fallback" type="button" class="menu-offline-btn hidden">ENTER OFFLINE INSTEAD</button>
           </div>
-          <div class="tactical-footer">
+          <div class="tactical-footer sticky-footer">
             <button id="menu-deploy-btn" type="button" class="footer-action confirm">✓ DEPLOY ONLINE</button>
             <button id="menu-maps-back" type="button" class="footer-action back">&lt; BACK</button>
           </div>
@@ -102,10 +121,17 @@
       </div>
     </div>
 
+    <!-- IN-GAME HUD OVERLAY -->
     <div id="hud-overlay" class="hidden">
+      <!-- Disconnect / Reconnect Banner (الف-۱۲) -->
+      <div id="reconnect-banner" class="reconnect-banner fa-font hidden">
+        اتصال قطع شد، در حال اتصال مجدد…
+      </div>
+
       <div class="hud-top">
+        <!-- Compact HP, Armor & Stamina -->
         <div class="hud-stats tactical-hud-box">
-          <div class="hud-box-title">PLAYER HUD</div>
+          <div class="hud-box-title desktop-only">PLAYER HUD</div>
           <div class="bar-row">
             <span class="ui-ico ico-heart" aria-hidden="true"></span>
             <span class="bar-label hp">HP</span>
@@ -118,30 +144,59 @@
             <div class="bar-track segmented"><div id="hud-ar-fill" class="bar-fill ar" style="width:100%"></div></div>
             <span id="hud-ar-text" class="bar-val">50/50</span>
           </div>
-          <div class="bar-row compact">
-            <span class="ui-ico ico-food" aria-hidden="true"></span>
-            <span class="bar-label fd">FD</span>
-            <div class="bar-track segmented"><div id="hud-fd-fill" class="bar-fill fd" style="width:100%"></div></div>
-            <span id="hud-fd-text" class="bar-val">20/20</span>
+          <div class="bar-row stamina-row">
+            <span class="bar-label st">ST</span>
+            <div class="bar-track stamina-track"><div id="hud-st-fill" class="bar-fill st" style="width:100%"></div></div>
           </div>
         </div>
 
-        <div class="hud-info tactical-hud-box">
-          <div id="hud-clock" class="hud-clock">☀ Day 1 • 08:10</div>
-          <div id="hud-biome" class="hud-biome">Dense Forest</div>
-          <div class="hud-info-actions">
-            <button id="net-btn" type="button" class="net-btn">● Offline</button>
-            <button id="hud-bag-btn" type="button" class="mini-hud-btn" title="Inventory (I)">BAG</button>
-            <button id="hud-fs-btn" type="button" class="mini-hud-btn ico-btn" title="Fullscreen"><span class="ui-ico ico-screen"></span></button>
-            <button id="hud-pause-btn" type="button" class="mini-hud-btn ico-btn" title="Menu & Settings (ESC)"><span class="ui-ico ico-gear"></span></button>
+        <!-- Center Match / Wave Banner + Boss HP Bar -->
+        <div class="hud-center-top">
+          <div id="hud-match-banner" class="hud-match-banner tactical-hud-box">
+            <span class="mb-mode ffa">FFA</span> <span class="mb-main">--:--</span>
+          </div>
+          <div id="hud-boss-bar" class="hud-boss-bar hidden">
+            <div id="hud-boss-text" class="boss-text">RAIN WARDEN</div>
+            <div class="boss-track"><div id="hud-boss-fill" class="boss-fill" style="width:100%"></div></div>
           </div>
         </div>
+
+        <!-- Top-Right Info, Actions & Minimap -->
+        <div class="hud-right-col">
+          <div class="hud-info tactical-hud-box">
+            <div id="hud-clock" class="hud-clock desktop-only">☀ 08:30</div>
+            <div id="hud-biome" class="hud-biome desktop-only">Outpost Alpha</div>
+            <div class="hud-info-actions">
+              <button id="net-btn" type="button" class="net-btn">● Offline</button>
+              <button id="hud-score-btn" type="button" class="mini-hud-btn" title="Scoreboard (Tab)">SCORE</button>
+              <button id="hud-bag-btn" type="button" class="mini-hud-btn" title="Inventory (I)">BAG</button>
+              <button id="hud-fs-btn" type="button" class="mini-hud-btn ico-btn" title="Fullscreen"><span class="ui-ico ico-screen"></span></button>
+              <button id="hud-pause-btn" type="button" class="mini-hud-btn ico-btn" title="Menu & Settings (ESC / P)"><span class="ui-ico ico-gear"></span></button>
+            </div>
+          </div>
+          <div id="hud-minimap-wrap" class="hud-minimap-wrap tactical-hud-box">
+            <canvas id="hud-minimap" width="112" height="74"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center Story / Streak / Wave Banner -->
+      <div id="center-banner" class="center-banner hidden"></div>
+
+      <!-- Mobile Hit-Marker Flash -->
+      <div id="mobile-hitmarker" class="mobile-hitmarker hidden">✕</div>
+
+      <!-- First-Time Tutorial Overlay (10s, Skippable) -->
+      <div id="tutorial-overlay" class="tutorial-overlay hidden">
+        <div class="tutorial-title">QUICK CONTROLS</div>
+        <div id="tutorial-body" class="tutorial-body"></div>
+        <button id="tutorial-skip-btn" type="button" class="mini-hud-btn">SKIP</button>
       </div>
 
       <div id="net-modal" class="net-modal pixel-panel hidden">
         <div class="net-title">Online Multiplayer</div>
         <label>Name <input id="net-name" type="text" maxlength="16" /></label>
-        <label>Room <input id="net-room" type="text" maxlength="24" value="global" /></label>
+        <label>Room <input id="net-room" type="text" maxlength="24" value="map1" /></label>
         <label>Server <input id="net-url" type="text" placeholder="wss://mini-survival-ws.onrender.com" /></label>
         <div class="net-actions">
           <button id="net-connect" type="button">Connect</button>
@@ -150,9 +205,53 @@
       </div>
 
       <div id="hud-killfeed" class="hud-killfeed" aria-live="polite"></div>
-
       <div id="hit-vignette" class="hit-vignette hidden"></div>
 
+      <!-- Live Scoreboard Modal (Tab on Desktop, SCORE button on Mobile) -->
+      <div id="scoreboard-modal" class="ingame-modal scoreboard-modal hidden">
+        <div class="tactical-panel accent-cyan sb-panel">
+          <div class="tactical-header">
+            <span class="tactical-header-bar"></span>
+            <span id="scoreboard-title" class="tactical-title">LIVE SCOREBOARD</span>
+            <button id="scoreboard-close-btn" type="button" class="mini-hud-btn">✕</button>
+          </div>
+          <div class="tactical-body modal-scroll-body">
+            <table class="sb-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>NAME</th>
+                  <th>SCORE</th>
+                  <th>K</th>
+                  <th>D</th>
+                  <th>K/D</th>
+                  <th id="scoreboard-extra-col">STREAK</th>
+                  <th>PING</th>
+                </tr>
+              </thead>
+              <tbody id="scoreboard-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Round End / Co-op Game Over Modal -->
+      <div id="round-end-modal" class="ingame-modal hidden">
+        <div class="tactical-panel accent-gold sb-panel">
+          <div class="tactical-header">
+            <span class="tactical-header-bar"></span>
+            <span id="round-end-title" class="tactical-title">ROUND OVER</span>
+            <span class="tactical-dots"><i></i><i></i><i></i></span>
+          </div>
+          <div class="tactical-body modal-scroll-body">
+            <div id="round-end-sub" class="round-end-sub"></div>
+            <div id="round-end-top3" class="round-end-top3"></div>
+            <div id="round-end-board" class="round-end-board"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Death Overlay -->
       <div id="death-overlay" class="death-overlay hidden">
         <div class="death-card tactical-panel accent-gold">
           <div class="tactical-header">
@@ -164,14 +263,14 @@
             <div class="bracket-box red">
               <span class="ui-ico ico-skull" style="margin:0 auto 4px;"></span>
               <div id="death-by" class="death-by">Eliminated</div>
-              <div id="death-timer" class="death-timer">Respawning in place in 5.0s...</div>
+              <div id="death-timer" class="death-timer">Respawning in 5.0s...</div>
             </div>
             <button id="respawn-btn" type="button" class="respawn-btn" disabled>RESPAWN</button>
           </div>
         </div>
       </div>
 
-      <!-- In-Game Pause & Settings Modal (ESC / Gear) -->
+      <!-- In-Game Pause & Settings Modal (ESC / P / Gear) -->
       <div id="pause-modal" class="ingame-modal hidden">
         <div class="tactical-panel accent-cyan pause-panel">
           <div class="tactical-header">
@@ -179,12 +278,13 @@
             <span class="tactical-title">PAUSE • SETTINGS</span>
             <span class="tactical-dots"><i></i><i></i><i></i></span>
           </div>
-          <div class="tactical-body pause-body">
+          <div class="tactical-body pause-body modal-scroll-body">
             <div class="pause-tabs">
-              <button type="button" class="pause-tab active" data-ptab="general"><span class="ui-ico ico-gear"></span>MENU</button>
-              <button type="button" class="pause-tab" data-ptab="audio"><span class="ui-ico ico-audio"></span>AUDIO</button>
-              <button type="button" class="pause-tab" data-ptab="controls"><span class="ui-ico ico-keyboard"></span>KEYS</button>
-              <button type="button" class="pause-tab" data-ptab="mobile"><span class="ui-ico ico-gamepad"></span>MOBILE</button>
+              <button type="button" class="pause-tab active" data-ptab="general">MENU</button>
+              <button type="button" class="pause-tab" data-ptab="game">GAME</button>
+              <button type="button" class="pause-tab" data-ptab="audio">AUDIO</button>
+              <button type="button" class="pause-tab" data-ptab="controls">KEYS</button>
+              <button type="button" class="pause-tab" data-ptab="mobile">MOBILE</button>
             </div>
 
             <div id="ptab-general" class="pause-section">
@@ -196,6 +296,16 @@
               </button>
               <button id="pause-mainmenu-btn" type="button" class="tactical-row-btn">
                 <span class="row-pill purple"></span><span class="row-text">RETURN TO MAIN MENU</span><span class="row-chevron">&lt;</span>
+              </button>
+            </div>
+
+            <div id="ptab-game" class="pause-section hidden">
+              <div id="game-info-box" class="menu-controls-box"></div>
+              <button id="set-quality-btn" type="button" class="tactical-row-btn">
+                <span class="row-pill gold"></span><span id="set-quality-text" class="row-text">GRAPHICS QUALITY: HIGH</span>
+              </button>
+              <button id="set-minimap-btn" type="button" class="tactical-row-btn">
+                <span class="row-pill cyan"></span><span id="set-minimap-text" class="row-text">MINIMAP: ON</span>
               </button>
             </div>
 
@@ -222,9 +332,19 @@
               <button id="set-touch-vis-btn" type="button" class="tactical-row-btn">
                 <span class="row-pill gold"></span><span id="set-touch-vis-text" class="row-text">TOUCH CONTROLS: AUTO</span>
               </button>
+              <button id="set-touch-lh-btn" type="button" class="tactical-row-btn">
+                <span class="row-pill purple"></span><span id="set-touch-lh-text" class="row-text">LEFT-HANDED LAYOUT: OFF</span>
+              </button>
+              <button id="set-autoaim-btn" type="button" class="tactical-row-btn">
+                <span class="row-pill cyan"></span><span id="set-autoaim-text" class="row-text">MOBILE AUTO-AIM (10°): ON</span>
+              </button>
               <label class="set-row">
                 <span>BUTTON SIZE <strong id="set-touch-scale-val">100%</strong></span>
                 <input id="set-touch-scale" type="range" min="70" max="150" value="100" />
+              </label>
+              <label class="set-row">
+                <span>AIM SENSITIVITY <strong id="set-aim-sens-val">100%</strong></span>
+                <input id="set-aim-sens" type="range" min="50" max="200" value="100" />
               </label>
               <div style="display:flex;gap:8px;">
                 <button id="set-touch-edit-btn" type="button" class="footer-action confirm" style="flex:1;">MOVE BUTTONS</button>
@@ -232,14 +352,14 @@
               </div>
             </div>
           </div>
-          <div class="tactical-footer">
+          <div class="tactical-footer sticky-footer">
             <button id="pause-close-btn" type="button" class="footer-action confirm">✓ RESUME</button>
-            <span class="menu-ver">ESC</span>
+            <span class="menu-ver">ESC / P</span>
           </div>
         </div>
       </div>
 
-      <!-- In-Game Inventory Modal (I / Tab / BAG) -->
+      <!-- In-Game Inventory Modal (I / BAG) with scroll + sticky CLOSE (الف-۵) -->
       <div id="inventory-modal" class="ingame-modal hidden">
         <div class="tactical-panel accent-gold pause-panel">
           <div class="tactical-header">
@@ -247,14 +367,14 @@
             <span class="tactical-title">INVENTORY &amp; LOADOUT</span>
             <span class="tactical-dots"><i></i><i></i><i></i></span>
           </div>
-          <div class="tactical-body">
+          <div class="tactical-body modal-scroll-body">
             <div id="inv-summary" class="inv-summary"></div>
             <div id="inv-grid" class="inv-grid"></div>
             <div id="inv-ammo" class="inv-ammo"></div>
           </div>
-          <div class="tactical-footer">
+          <div class="tactical-footer sticky-footer">
             <button id="inv-close-btn" type="button" class="footer-action confirm">✓ CLOSE</button>
-            <span class="menu-ver">TAB / I</span>
+            <span class="menu-ver">I</span>
           </div>
         </div>
       </div>
@@ -262,11 +382,13 @@
       <div id="hud-debug" class="hud-debug pixel-panel hidden"></div>
 
       <div id="touch-edit-banner" class="touch-edit-banner hidden">
-        <span>DRAG BUTTONS TO REPOSITION</span>
+        <span>DRAG CONTROLS TO REPOSITION</span>
         <button id="touch-edit-done" type="button" class="footer-action confirm">✓ DONE</button>
       </div>
 
+      <!-- Twin-Stick Mobile Touch Controls (الف-۱, الف-۲) -->
       <div id="touch-controls" class="touch-controls hidden">
+        <!-- Left Analog Movement Stick -->
         <div id="touch-stick" class="touch-stick pixel-dpad">
           <span class="dpad-arrow up">▲</span>
           <span class="dpad-arrow down">▼</span>
@@ -274,30 +396,34 @@
           <span class="dpad-arrow right">▶</span>
           <div id="touch-knob" class="touch-knob"></div>
         </div>
+
+        <!-- Right Aim+Fire Stick + Surrounding Action Buttons -->
         <div id="touch-buttons" class="touch-buttons">
           <div class="touch-btn-row">
             <button id="touch-open" type="button" class="touch-btn pixel-tbtn open">OPEN</button>
             <button id="touch-reload" type="button" class="touch-btn pixel-tbtn reload">RELOAD</button>
-          </div>
-          <div class="touch-btn-row">
             <button id="touch-sprint" type="button" class="touch-btn pixel-tbtn small">RUN</button>
-            <button id="touch-hit" type="button" class="touch-btn pixel-tbtn fire">FIRE</button>
+          </div>
+          <div id="touch-aim-stick" class="touch-aim-stick">
+            <span class="aim-label">AIM / FIRE</span>
+            <div id="touch-aim-knob" class="touch-aim-knob"></div>
           </div>
         </div>
       </div>
 
+      <!-- Bottom Hotbar & Weapon Panel -->
       <div class="hud-bottom">
         <div class="hud-bottom-spacer"></div>
         <div id="hud-hotbar" class="hotbar tactical-hud-box" aria-label="Hotbar"></div>
         <div id="hud-weapon" class="hud-weapon tactical-hud-box">
-          <div class="hud-box-title">WEAPON</div>
+          <div class="hud-box-title desktop-only">WEAPON</div>
           <div class="weapon-header">
             <canvas id="hud-weapon-icon" class="weapon-icon-canvas" width="32" height="16"></canvas>
             <div class="weapon-meta">
               <div id="hud-weapon-name" class="weapon-name">9mm Pistol</div>
               <div class="weapon-ammo-row">
                 <span class="ui-ico ico-ammo" aria-hidden="true"></span>
-                <div id="hud-weapon-ammo" class="weapon-ammo">12 <span class="ammo-sep">/</span> <span class="ammo-res">36</span></div>
+                <div id="hud-weapon-ammo" class="weapon-ammo">12 <span class="ammo-sep">/</span> <span class="ammo-res">48</span></div>
               </div>
             </div>
           </div>
@@ -305,7 +431,7 @@
           <div id="hud-reload-wrap" class="reload-bar-wrap hidden">
             <div id="hud-reload-fill" class="reload-bar-fill"></div>
           </div>
-          <div class="weapon-footer-row">
+          <div class="weapon-footer-row desktop-only">
             <span id="hud-weapon-hint" class="weapon-hint">[LMB] Fire • [R] Reload</span>
             <span id="hud-ping-row" class="hud-ping-row"><span class="ui-ico ico-ping"></span><span id="hud-ping-text">--ms</span></span>
           </div>
@@ -314,6 +440,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=18"></script>
+  <script type="module" src="./js/main.js?v=20"></script>
 </body>
 </html>

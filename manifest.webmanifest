@@ -1,0 +1,16 @@
+{
+  "name": "The Long Rain — Tactical Survival",
+  "short_name": "The Long Rain",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070a12",
+  "theme_color": "#070a12",
+  "icons": [
+    {
+      "src": "./assets/remake/menu/menu_logo.png",
+      "sizes": "640x357",
+      "type": "image/png"
+    }
+  ]
+}

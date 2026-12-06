@@ -1,5 +1,5 @@
-import { CUSTOM_MAPS } from '../world/custom_map.js?v=17';
-import { PLAYER_CLASSES, getPlayerSprite } from '../sprites.js?v=16';
+import { CUSTOM_MAPS } from '../world/custom_map.js?v=20';
+import { PLAYER_CLASSES, getPlayerSprite } from '../sprites.js?v=20';
 
 export const MENU_MAPS = [
   { ...CUSTOM_MAPS.map1, img: CUSTOM_MAPS.map1.previewUrl },
@@ -7,7 +7,6 @@ export const MENU_MAPS = [
   { ...CUSTOM_MAPS.map3, img: CUSTOM_MAPS.map3.previewUrl },
 ];
 
-// Valid callsign: 3–16 chars, letters (Latin/Persian/Arabic), digits, underscore, dash
 const NAME_REGEX = /^[A-Za-z0-9_\-\u0600-\u06FF]{3,16}$/;
 
 export function validatePlayerName(raw) {
@@ -19,29 +18,54 @@ export function validatePlayerName(raw) {
     return { ok: false, name, error: 'Name must be 16 characters or less.' };
   }
   if (!NAME_REGEX.test(name)) {
-    return { ok: false, name, error: 'Use only letters, numbers, _ or - (no spaces).' };
+    return { ok: false, name, error: 'Use only letters (Latin/Persian), numbers, _ or -.' };
   }
   return { ok: true, name, error: '' };
 }
 
+export function loadCareerStats() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('tlr_career_stats') || '{}');
+    return {
+      bestFfaKills: Number(raw.bestFfaKills || 0),
+      bestZombieWave: Number(raw.bestZombieWave || 0),
+      totalKills: Number(raw.totalKills || 0),
+    };
+  } catch {
+    return { bestFfaKills: 0, bestZombieWave: 0, totalKills: 0 };
+  }
+}
+
+export function saveCareerStats(patch) {
+  const cur = loadCareerStats();
+  const next = {
+    bestFfaKills: Math.max(cur.bestFfaKills, Number(patch.bestFfaKills || 0)),
+    bestZombieWave: Math.max(cur.bestZombieWave, Number(patch.bestZombieWave || 0)),
+    totalKills: cur.totalKills + Number(patch.addKills || 0),
+  };
+  localStorage.setItem('tlr_career_stats', JSON.stringify(next));
+  return next;
+}
+
 /**
- * Controls the 3-step Main Menu:
- *   Step 1: Home (Background, Logo, Side Characters, Connect Server button)
- *   Step 2: Mandatory Valid Name + Survivor Class selection
- *   Step 3: 3-Map Selection -> Connect Online & Enter Game
+ * 3-step Main Menu with responsive scrolling, sticky action footers,
+ * map mode badges (FFA / CO-OP ZOMBIES), career stats, lazy desktop side art,
+ * iOS PWA hint, and proper menu rain restart on Return to Main Menu.
  */
 export class MainMenu {
   constructor(game) {
     this.game = game;
     this.active = true;
-    this.step = 'home'; // 'home' | 'name' | 'maps'
+    this.step = 'home';
     this.selectedMapId = MENU_MAPS[0].id;
     this.selectedClass = game.player.className || 'ranger';
     this.validatedName = '';
     this.roomCounts = {};
+    this.maxPlayersPerRoom = 10;
     this._countInterval = null;
     this._rainRaf = null;
     this._rainDrops = [];
+    this._rainResizeBound = false;
 
     this.rootEl = document.getElementById('main-menu');
     this.hudEl = document.getElementById('hud-overlay');
@@ -52,7 +76,10 @@ export class MainMenu {
     this.connectStartBtn = document.getElementById('menu-btn-connect');
     this.controlsToggleBtn = document.getElementById('menu-btn-controls');
     this.controlsBoxEl = document.getElementById('menu-controls-box');
+    this.statsToggleBtn = document.getElementById('menu-btn-stats');
+    this.statsBoxEl = document.getElementById('menu-stats-box');
     this.serverStatusEl = document.getElementById('menu-server-status');
+    this.iosFsHintEl = document.getElementById('ios-fs-hint');
 
     this.nameInputEl = document.getElementById('menu-name-input');
     this.nameErrorEl = document.getElementById('menu-name-error');
@@ -67,11 +94,13 @@ export class MainMenu {
     this.deployStatusEl = document.getElementById('menu-deploy-status');
     this.offlineFallbackBtn = document.getElementById('menu-offline-fallback');
 
+    this._loadSideArtIfDesktop();
+    this._checkFullscreenSupport();
     this._initClassPicker();
     this._initMapCards();
     this._bindEvents();
     this._initDefaults();
-    this._startMenuRain();
+    this._renderCareerStats();
     this._probeServerHealth();
 
     if (new URLSearchParams(window.location.search).has('nomenu')) {
@@ -81,9 +110,38 @@ export class MainMenu {
     }
   }
 
+  // Only download heavy side art on wide desktop screens (الف-۱۹)
+  _loadSideArtIfDesktop() {
+    if (window.innerWidth <= 900) return;
+    document.querySelectorAll('.menu-side-art[data-src]').forEach((img) => {
+      img.src = img.getAttribute('data-src');
+    });
+  }
+
+  // Hide Fullscreen buttons on iOS/Safari where Fullscreen API is unavailable & show PWA hint (الف-۸)
+  _checkFullscreenSupport() {
+    const el = document.documentElement;
+    const supported = Boolean(el.requestFullscreen || el.webkitRequestFullscreen);
+    if (!supported) {
+      ['menu-fs-btn', 'hud-fs-btn', 'pause-fs-btn'].forEach((id) => {
+        document.getElementById(id)?.classList.add('hidden');
+      });
+      if (this.iosFsHintEl) this.iosFsHintEl.classList.remove('hidden');
+    }
+  }
+
+  _renderCareerStats() {
+    if (!this.statsBoxEl) return;
+    const st = loadCareerStats();
+    this.statsBoxEl.innerHTML = `
+      <div><span>Best FFA Kills:</span> <strong>${st.bestFfaKills}</strong></div>
+      <div><span>Highest Zombie Wave:</span> <strong>Wave ${st.bestZombieWave}</strong></div>
+      <div><span>Total Eliminations:</span> <strong>${st.totalKills}</strong></div>
+    `;
+  }
+
   _initDefaults() {
     const savedName = localStorage.getItem('tlr_name') || '';
-    // Only prefill if it looks like a custom name (not default PlayerNNN)
     if (this.nameInputEl && savedName && !/^Player\d{3}$/.test(savedName)) {
       this.nameInputEl.value = savedName;
     }
@@ -138,16 +196,19 @@ export class MainMenu {
       card.type = 'button';
       card.className = `menu-map-card${map.id === this.selectedMapId ? ' selected' : ''}`;
       card.dataset.mapId = map.id;
+      const modeCls = map.mode === 'coop_zombies' ? 'coop' : 'ffa';
       card.innerHTML = `
         <div class="map-thumb-wrap">
-          <img class="map-thumb" src="${map.img}" alt="${map.name}" />
+          <img class="map-thumb" src="${map.img}" alt="${map.name}" loading="lazy" />
+          <span class="map-mode-badge ${modeCls}">${map.modeLabel}</span>
           <span class="map-tag">${map.tag}</span>
-          <span class="map-online-badge" data-map-count="${map.id}">● 0 ONLINE</span>
+          <span class="map-online-badge" data-map-count="${map.id}">● 0/${this.maxPlayersPerRoom}</span>
           <span class="map-selected-badge">SELECTED</span>
         </div>
         <div class="map-meta">
           <div class="map-name">${map.name}</div>
           <div class="map-desc">${map.desc}</div>
+          <div class="map-story-fa fa-font">${map.storyFa}</div>
         </div>
       `;
       card.addEventListener('click', () => {
@@ -163,11 +224,15 @@ export class MainMenu {
 
   _bindEvents() {
     if (this.rootEl) {
-      this.rootEl.addEventListener('pointerenter', (e) => {
-        if (e.target && e.target.closest && e.target.closest('button')) {
-          this.game.audio?.play('hover', 0.22, 0.03, 55);
-        }
-      }, true);
+      this.rootEl.addEventListener(
+        'pointerenter',
+        (e) => {
+          if (e.target && e.target.closest && e.target.closest('button')) {
+            this.game.audio?.play('hover', 0.22, 0.03, 55);
+          }
+        },
+        true
+      );
     }
 
     if (this.connectStartBtn) {
@@ -185,10 +250,24 @@ export class MainMenu {
       });
     }
 
+    if (this.statsToggleBtn && this.statsBoxEl) {
+      this.statsToggleBtn.addEventListener('click', () => {
+        this.game.audio?.play('click', 0.45, 0.03);
+        this._renderCareerStats();
+        this.statsBoxEl.classList.toggle('hidden');
+      });
+    }
+
     if (this.nameInputEl) {
       this.nameInputEl.addEventListener('input', () => {
         this.game.audio?.play('type_key', 0.28, 0.06, 25);
         this._updateNameValidation(true);
+      });
+      this.nameInputEl.addEventListener('focus', () => {
+        // Ensure name input & Continue button stay visible above mobile soft keyboard (الف-۳)
+        setTimeout(() => {
+          this.nameInputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 250);
       });
       this.nameInputEl.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
@@ -226,6 +305,7 @@ export class MainMenu {
     if (this.offlineFallbackBtn) {
       this.offlineFallbackBtn.addEventListener('click', () => {
         this.game.audio?.play('deploy', 0.6, 0.02);
+        this.game.net.disconnect();
         this._enterGame(false);
       });
     }
@@ -248,7 +328,7 @@ export class MainMenu {
         this.nameErrorEl.textContent = res.error;
         this.nameErrorEl.className = 'menu-field-msg error';
       } else {
-        this.nameErrorEl.textContent = 'Required: 3–16 letters or numbers';
+        this.nameErrorEl.textContent = 'Required: 3–16 letters (EN/FA) or numbers';
         this.nameErrorEl.className = 'menu-field-msg';
       }
     }
@@ -297,14 +377,17 @@ export class MainMenu {
     for (const el of badges) {
       const id = el.getAttribute('data-map-count');
       const count = Number(this.roomCounts[id] || 0);
-      el.textContent = `● ${count} ONLINE`;
-      el.classList.toggle('active', count > 0);
+      const isFull = count >= this.maxPlayersPerRoom;
+      el.textContent = isFull ? `● FULL (${count}/${this.maxPlayersPerRoom})` : `● ${count}/${this.maxPlayersPerRoom}`;
+      el.classList.toggle('active', count > 0 && !isFull);
+      el.classList.toggle('full', isFull);
     }
   }
 
   async _probeServerHealth() {
     const wsUrl = (this.serverUrlInputEl?.value || this.game.net.serverUrl || '').trim();
     const httpUrl = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '') + '/health';
+    const startT = performance.now();
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 3500);
@@ -312,18 +395,20 @@ export class MainMenu {
       clearTimeout(t);
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
+        const ms = Math.round(performance.now() - startT);
+        if (data && data.maxPlayersPerRoom) this.maxPlayersPerRoom = Number(data.maxPlayersPerRoom);
         if (data && data.roomCounts && typeof data.roomCounts === 'object') {
           this.roomCounts = data.roomCounts;
           this._updateMapOnlineBadges();
         }
         if (this.serverStatusEl) {
-          this.serverStatusEl.innerHTML = `<span class="status-dot online"></span> SERVER ONLINE • PVP READY`;
+          this.serverStatusEl.innerHTML = `<span class="status-dot online"></span> SERVER ONLINE (${ms}ms)`;
         }
         return;
       }
     } catch {}
     if (this.serverStatusEl) {
-      this.serverStatusEl.innerHTML = `<span class="status-dot waking"></span> SERVER STANDBY • READY TO CONNECT`;
+      this.serverStatusEl.innerHTML = `<span class="status-dot waking"></span> SERVER WAKING (~15-30s) • READY`;
     }
   }
 
@@ -335,13 +420,22 @@ export class MainMenu {
     const map = MENU_MAPS.find((m) => m.id === this.selectedMapId) || MENU_MAPS[0];
     const url = (this.serverUrlInputEl?.value || this.game.net.serverUrl).trim();
 
+    // Check if room appears full before connecting
+    if (Number(this.roomCounts[map.id] || 0) >= this.maxPlayersPerRoom) {
+      if (this.deployStatusEl) {
+        this.deployStatusEl.textContent = `Room ${map.name} is full (${this.maxPlayersPerRoom}/${this.maxPlayersPerRoom}). Try another map or play offline.`;
+        this.deployStatusEl.className = 'menu-deploy-status error';
+      }
+      if (this.offlineFallbackBtn) this.offlineFallbackBtn.classList.remove('hidden');
+      return;
+    }
+
     if (this.deployBtn) this.deployBtn.disabled = true;
     if (this.deployStatusEl) {
       this.deployStatusEl.textContent = `Loading ${map.name} & connecting...`;
       this.deployStatusEl.className = 'menu-deploy-status connecting';
     }
 
-    // Apply survivor profile & load custom map before joining so spawn coords match map
     this.game.player.className = this.selectedClass;
     localStorage.setItem('tlr_class', this.selectedClass);
     try {
@@ -350,7 +444,6 @@ export class MainMenu {
       console.error(err);
     }
 
-    // Sync net modal fields too
     const netName = document.getElementById('net-name');
     const netRoom = document.getElementById('net-room');
     const netUrl = document.getElementById('net-url');
@@ -360,20 +453,27 @@ export class MainMenu {
 
     let settled = false;
     const prevOnStatus = this.game.net.onStatusChange;
+    const prevOnError = this.game.net.onError;
+
+    const cleanupHooks = () => {
+      clearTimeout(timeoutId);
+      this.game.net.onStatusChange = prevOnStatus;
+      this.game.net.onError = prevOnError;
+      if (this.deployBtn) this.deployBtn.disabled = false;
+    };
 
     const finishOnline = () => {
       if (settled) return;
       settled = true;
-      clearTimeout(timeoutId);
-      this.game.net.onStatusChange = prevOnStatus;
+      cleanupHooks();
       if (prevOnStatus) {
         prevOnStatus({
           connected: this.game.net.connected,
           connecting: this.game.net.connecting,
+          reconnecting: false,
           count: this.game.net.connected ? this.game.net.remotePlayers.size + 1 : 1,
         });
       }
-      if (this.deployBtn) this.deployBtn.disabled = false;
       this.game.audio?.play('connect_success', 0.62, 0.02);
       setTimeout(() => this.game.audio?.play('deploy', 0.6, 0.02), 180);
       this._enterGame(true, map);
@@ -382,14 +482,26 @@ export class MainMenu {
     const timeoutId = setTimeout(() => {
       if (settled) return;
       settled = true;
-      this.game.net.onStatusChange = prevOnStatus;
-      if (this.deployBtn) this.deployBtn.disabled = false;
+      cleanupHooks();
+      this.game.net.disconnect(); // Stop reconnect retries while still in menu!
       if (this.deployStatusEl) {
         this.deployStatusEl.textContent = 'Server is waking up or unreachable. Retry or play offline.';
         this.deployStatusEl.className = 'menu-deploy-status error';
       }
       if (this.offlineFallbackBtn) this.offlineFallbackBtn.classList.remove('hidden');
-    }, 3500);
+    }, 4000);
+
+    this.game.net.onError = (err) => {
+      if (prevOnError) prevOnError(err);
+      if (settled) return;
+      settled = true;
+      cleanupHooks();
+      if (this.deployStatusEl) {
+        this.deployStatusEl.textContent = err.message || 'Connection rejected by server.';
+        this.deployStatusEl.className = 'menu-deploy-status error';
+      }
+      if (this.offlineFallbackBtn) this.offlineFallbackBtn.classList.remove('hidden');
+    };
 
     this.game.net.onStatusChange = (st) => {
       if (prevOnStatus) prevOnStatus(st);
@@ -404,26 +516,31 @@ export class MainMenu {
   async _enterGame(online, map = null) {
     const chosenMap = map || MENU_MAPS.find((m) => m.id === this.selectedMapId) || MENU_MAPS[0];
     if (!online) {
+      this.game.net.disconnect();
       this.game.player.className = this.selectedClass;
       localStorage.setItem('tlr_class', this.selectedClass);
-      if (this.game.activeMapId !== chosenMap.id) {
-        await this.game.loadCustomMap(chosenMap.id).catch(() => {});
-      }
+      await this.game.loadCustomMap(chosenMap.id).catch(() => {});
     }
     this.close();
-    this.game.effects.spawnFloatingText(
-      this.game.player.x,
-      this.game.player.y - 26,
-      online ? `DEPLOYED: ${chosenMap.name.toUpperCase()}` : `${chosenMap.name.toUpperCase()} (OFFLINE)`,
-      '#4fd2ff'
+    // Show story intro banner (ج-۸)
+    this.game.hud.showCenterBanner(
+      `${chosenMap.name.toUpperCase()} — ${chosenMap.modeLabel}`,
+      chosenMap.storyFa || chosenMap.story,
+      3.8,
+      chosenMap.mode === 'coop_zombies' ? '#58e076' : '#4fd2ff'
     );
+    // Show first-time 10s tutorial if never seen (د-۵)
+    this.game.maybeShowTutorial();
   }
 
   open() {
     this.active = true;
     this.setStep('home');
+    this._renderCareerStats();
     if (this.rootEl) this.rootEl.classList.remove('hidden');
     if (this.hudEl) this.hudEl.classList.add('hidden');
+    // Restart menu rain animation every time menu opens (الف-۱۷)
+    this._startMenuRain();
   }
 
   close() {
@@ -442,6 +559,10 @@ export class MainMenu {
   }
 
   _startMenuRain() {
+    if (this._rainRaf) {
+      cancelAnimationFrame(this._rainRaf);
+      this._rainRaf = null;
+    }
     const canvas = document.getElementById('menu-rain-canvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -451,10 +572,14 @@ export class MainMenu {
       canvas.height = Math.max(180, Math.floor(window.innerHeight / 2));
     };
     resize();
-    window.addEventListener('resize', resize);
+    if (!this._rainResizeBound) {
+      this._rainResizeBound = true;
+      window.addEventListener('resize', resize);
+    }
 
+    const dropCount = window.innerWidth <= 768 ? 45 : 90;
     this._rainDrops = [];
-    for (let i = 0; i < 95; i++) {
+    for (let i = 0; i < dropCount; i++) {
       this._rainDrops.push({
         x: Math.random() * canvas.width,
         y: Math.random() * canvas.height,
@@ -465,7 +590,10 @@ export class MainMenu {
 
     let last = performance.now();
     const tick = (now) => {
-      if (!this.active) return;
+      if (!this.active) {
+        this._rainRaf = null;
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       ctx.clearRect(0, 0, canvas.width, canvas.height);

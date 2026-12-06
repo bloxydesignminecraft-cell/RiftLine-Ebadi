@@ -1,0 +1,173 @@
+{
+  "maxPlayersPerRoom": 10,
+  "maxConnectionsPerIp": 6,
+  "maxMessageBytes": 4096,
+  "maxMessagesPerSec": 50,
+  "dayLengthSeconds": 480,
+  "respawnDelayMs": 5000,
+  "spawnShieldMs": 3000,
+  "playerBaseSpeed": 74,
+  "sprintSpeedMult": 1.42,
+  "ffa": {
+    "roundDurationSec": 300,
+    "killLimit": 25,
+    "roundEndDelaySec": 9,
+    "minPlayersToStart": 2
+  },
+  "scoring": {
+    "killPoints": 100,
+    "grenadeBonus": 50,
+    "deathPenalty": 0,
+    "streakBonuses": {
+      "3": 50,
+      "5": 100,
+      "7": 200
+    },
+    "revivePoints": 75,
+    "zombiePoints": {
+      "walker": 25,
+      "runner": 35,
+      "brute": 75,
+      "spitter": 45,
+      "stalker": 60,
+      "boss": 300
+    }
+  },
+  "loot": {
+    "maxWorldDrops": 8,
+    "chestRespawnMinSec": 60,
+    "chestRespawnMaxSec": 90,
+    "randomLootIntervalSec": 14,
+    "medkitHeal": 45,
+    "armorPlateAmount": 30
+  },
+  "weapons": {
+    "pistol": {
+      "damage": 16,
+      "fireRate": 0.24,
+      "magSize": 12,
+      "startReserve": 48,
+      "range": 250,
+      "zombieMult": 1.25
+    },
+    "shotgun": {
+      "damage": 10,
+      "pellets": 6,
+      "fireRate": 0.8,
+      "magSize": 6,
+      "startReserve": 24,
+      "range": 155,
+      "falloffMin": 0.45,
+      "zombieMult": 1.35
+    },
+    "ak_rifle": {
+      "damage": 15,
+      "fireRate": 0.125,
+      "magSize": 30,
+      "startReserve": 120,
+      "range": 300,
+      "zombieMult": 1.25
+    },
+    "sniper": {
+      "damage": 64,
+      "fireRate": 1.25,
+      "magSize": 5,
+      "startReserve": 20,
+      "range": 460,
+      "piercing": true,
+      "zombieMult": 1.55
+    },
+    "grenade": {
+      "damage": 80,
+      "blastRadius": 56,
+      "fireRate": 0.8,
+      "selfDamageMult": 0.5,
+      "zombieMult": 1.6
+    },
+    "melee": {
+      "damage": 18,
+      "fireRate": 0.35,
+      "range": 28,
+      "zombieMult": 1.2
+    }
+  },
+  "zombies": {
+    "waveBaseCount": 6,
+    "wavePerWave": 3,
+    "wavePlayerScale": 0.5,
+    "waveBreakSec": 12,
+    "maxAliveZombies": 35,
+    "coopRespawnSec": 18,
+    "gameOverResetSec": 10,
+    "reviveDurationSec": 3.0,
+    "reviveRadius": 34,
+    "reviveHpPct": 0.5,
+    "bossEveryWaves": 5,
+    "dropChance": 0.22,
+    "types": {
+      "walker": {
+        "name": "Walker",
+        "hp": 65,
+        "speed": 36,
+        "damage": 14,
+        "attackRange": 16,
+        "attackCooldown": 1.1,
+        "radius": 9
+      },
+      "runner": {
+        "name": "Runner",
+        "hp": 40,
+        "speed": 66,
+        "damage": 11,
+        "attackRange": 15,
+        "attackCooldown": 0.85,
+        "radius": 8
+      },
+      "brute": {
+        "name": "Brute",
+        "hp": 185,
+        "speed": 26,
+        "damage": 26,
+        "attackRange": 18,
+        "attackCooldown": 1.45,
+        "radius": 11,
+        "armorResist": 0.2
+      },
+      "spitter": {
+        "name": "Spitter",
+        "hp": 55,
+        "speed": 38,
+        "damage": 14,
+        "attackRange": 125,
+        "attackCooldown": 2.1,
+        "radius": 9,
+        "ranged": true,
+        "projSpeed": 165,
+        "projRange": 150
+      },
+      "stalker": {
+        "name": "Stalker",
+        "hp": 85,
+        "speed": 48,
+        "damage": 18,
+        "attackRange": 17,
+        "attackCooldown": 0.95,
+        "radius": 9,
+        "dashCooldown": 4.2,
+        "dashSpeed": 140,
+        "dashDuration": 0.32
+      },
+      "boss": {
+        "name": "Rain Warden",
+        "hp": 720,
+        "speed": 32,
+        "damage": 34,
+        "attackRange": 24,
+        "attackCooldown": 1.35,
+        "radius": 14,
+        "armorResist": 0.15,
+        "isBoss": true
+      }
+    }
+  }
+}

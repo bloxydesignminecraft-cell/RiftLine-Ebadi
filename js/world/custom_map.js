@@ -1,11 +1,16 @@
-import { BIOME, TILE_SIZE, TILE_TYPE } from './biomes.js?v=9';
+import { BIOME, TILE_SIZE, TILE_TYPE } from './biomes.js?v=20';
+import { GAME_CONFIG } from '../config.js?v=20';
 
 export const CUSTOM_MAPS = {
   map1: {
     id: 'map1',
     name: 'Outpost Alpha',
+    mode: GAME_CONFIG.maps.map1.mode,
+    modeLabel: GAME_CONFIG.maps.map1.modeLabel,
     tag: 'MORNING • CLEAR',
-    desc: 'Bright morning woodland camp with sandbags & containers.',
+    desc: 'Free-For-All woodland outpost with sandbags & containers.',
+    story: GAME_CONFIG.maps.map1.story,
+    storyFa: GAME_CONFIG.maps.map1.storyFa,
     biome: BIOME.DENSE_FOREST,
     startTime: 0.36,
     rainIntensity: 0,
@@ -16,8 +21,12 @@ export const CUSTOM_MAPS = {
   map2: {
     id: 'map2',
     name: 'Dark Compound',
+    mode: GAME_CONFIG.maps.map2.mode,
+    modeLabel: GAME_CONFIG.maps.map2.modeLabel,
     tag: 'MORNING • DRIZZLE',
-    desc: 'Misty morning compound with light rain & barricades.',
+    desc: 'Free-For-All misty compound with light rain & barricades.',
+    story: GAME_CONFIG.maps.map2.story,
+    storyFa: GAME_CONFIG.maps.map2.storyFa,
     biome: BIOME.ABANDONED,
     startTime: 0.36,
     rainIntensity: 0.4,
@@ -28,8 +37,12 @@ export const CUSTOM_MAPS = {
   map3: {
     id: 'map3',
     name: 'Industrial Arena',
+    mode: GAME_CONFIG.maps.map3.mode,
+    modeLabel: GAME_CONFIG.maps.map3.modeLabel,
     tag: 'NIGHT • HEAVY STORM',
-    desc: 'Stormy night factory arena with heavy rain & bunkers.',
+    desc: 'Co-op survival against zombie waves in a storm-hit factory.',
+    story: GAME_CONFIG.maps.map3.story,
+    storyFa: GAME_CONFIG.maps.map3.storyFa,
     biome: BIOME.INDUSTRIAL,
     startTime: 0.86,
     rainIntensity: 1.0,
@@ -40,8 +53,8 @@ export const CUSTOM_MAPS = {
 };
 
 // ONLY heavy structures, walls, vehicles, and bunkers block player movement.
-// Smaller/normal items (tires, cones, crates, barrels, lamps, signs, pallets, medkits, chests, campfires, barbed_wire) remain walkable!
-const SOLID_PLAYER_TYPES = new Set([
+// DO NOT EXPAND THIS SET (kept identical to original design).
+export const SOLID_PLAYER_TYPES = new Set([
   'container',
   'stone_wall',
   'sandbags',
@@ -60,8 +73,9 @@ const SOLID_PLAYER_TYPES = new Set([
   'tree',
 ]);
 
-// Cover & structures that block bullets and are 100% INDESTRUCTIBLE
-const BULLET_BLOCK_TYPES = new Set([
+// Cover & structures that block bullets and are 100% INDESTRUCTIBLE.
+// DO NOT EXPAND THIS SET (kept identical to original design).
+export const BULLET_BLOCK_TYPES = new Set([
   'container',
   'stone_wall',
   'sandbags',
@@ -95,8 +109,8 @@ function loadImg(url) {
 }
 
 /**
- * Loads and runs a custom pixel-art PvP map (PNG + JSON) with selective collision,
- * indestructible tactical cover/bunkers, dynamic map lights, and spawn zones.
+ * Loads and runs a custom pixel-art map (PNG + JSON) with selective collision,
+ * fixed 32px outer wall border, indestructible tactical cover, dynamic lights, and spawn zones.
  */
 export class CustomMapManager {
   constructor(mapConfig, image, data) {
@@ -104,20 +118,21 @@ export class CustomMapManager {
     this.image = image;
     this.data = data;
     this.seed = 0;
-    this.chunks = new Map(); // Compatibility with HUD debug display
+    this.chunks = new Map();
 
     this.tileSize = data.tile_size || TILE_SIZE;
     this.widthTiles = data.width_tiles || Math.floor(image.width / this.tileSize);
     this.heightTiles = data.height_tiles || Math.floor(image.height / this.tileSize);
     this.widthPx = data.width_px || image.width;
     this.heightPx = data.height_px || image.height;
-    this.borderPx = ((data.walls && data.walls.border_tiles) || 1) * this.tileSize;
+    // Fixed outer border: default 2 tiles (32px) so players & bullets cannot enter the decorative outer wall
+    this.borderPx = ((data.walls && data.walls.border_tiles) || 2) * this.tileSize;
 
     this.solidColliders = [];
     this.bulletObstacles = [];
     this.lights = [];
+    this.zombieSpawns = [];
 
-    // Parse objects from JSON
     let idx = 0;
     for (const raw of data.objects || []) {
       const col = raw.collider || { x: raw.x, y: raw.y, w: raw.w || 16, h: raw.h || 16 };
@@ -134,7 +149,6 @@ export class CustomMapManager {
       }
 
       if (BULLET_BLOCK_TYPES.has(t)) {
-        // Indestructible cover/structure for CombatManager bullet collision
         this.bulletObstacles.push({
           id: `cmap_${idx++}`,
           type: impactKindForType(t) === 'stone' ? 'building' : impactKindForType(t) === 'wood' ? 'tree' : 'prop',
@@ -151,7 +165,6 @@ export class CustomMapManager {
         });
       }
 
-      // Auto-light for map1 campfires & lamps if JSON has no explicit lights array
       if ((!data.lights || data.lights.length === 0) && (t === 'campfire' || t === 'lamp')) {
         this.lights.push({
           type: 'brazier',
@@ -165,7 +178,6 @@ export class CustomMapManager {
       }
     }
 
-    // Explicit lights array from map2 / map3
     if (Array.isArray(data.lights)) {
       for (const l of data.lights) {
         this.lights.push({
@@ -177,6 +189,21 @@ export class CustomMapManager {
           lightRadius: Math.max(40, (l.radius || 64) * 1.15),
           lightMask: l.radius > 70 ? 'lamp' : 'campfire',
         });
+      }
+    }
+
+    // Precompute valid non-solid zombie spawn points for Map 3 (offline / single-player co-op fallback)
+    if (mapConfig.mode === 'coop_zombies') {
+      const step = 32;
+      for (let x = this.borderPx + 20; x <= this.widthPx - this.borderPx - 20; x += step) {
+        for (const y of [this.borderPx + 22, this.heightPx - this.borderPx - 22, Math.floor(this.heightPx / 2)]) {
+          if (!this.isSolidAt(x - 10, y - 10, 20, 20)) this.zombieSpawns.push({ x, y });
+        }
+      }
+      for (let y = this.borderPx + 48; y <= this.heightPx - this.borderPx - 48; y += step) {
+        for (const x of [this.borderPx + 22, this.widthPx - this.borderPx - 22, Math.floor(this.widthPx / 2)]) {
+          if (!this.isSolidAt(x - 10, y - 10, 20, 20)) this.zombieSpawns.push({ x, y });
+        }
       }
     }
   }
@@ -193,35 +220,59 @@ export class CustomMapManager {
     return new CustomMapManager(cfg, image, data);
   }
 
-  getRandomSpawn(quadrant = null) {
-    const zones = this.data.spawn_zones || [];
-    // Ensure 4 distinct quadrants across the map (NW, NE, SW, SE)
+  getRandomSpawn(avoidPositions = []) {
+    const zones = Array.isArray(this.data.spawn_zones) && this.data.spawn_zones.length > 0
+      ? this.data.spawn_zones
+      : null;
+
     let targetZones = zones;
-    if (zones.length < 4) {
+    if (!targetZones) {
       const hw = Math.floor(this.widthPx / 2);
       const hh = Math.floor(this.heightPx / 2);
       const pad = this.borderPx + 20;
       targetZones = [
-        { x: pad, y: pad, w: hw - pad - 24, h: hh - pad - 24 },             // Q0: NW
-        { x: hw + 24, y: pad, w: hw - pad - 24, h: hh - pad - 24 },         // Q1: NE
-        { x: pad, y: hh + 24, w: hw - pad - 24, h: hh - pad - 24 },         // Q2: SW
-        { x: hw + 24, y: hh + 24, w: hw - pad - 24, h: hh - pad - 24 },     // Q3: SE
+        { x: pad, y: pad, w: hw - pad - 24, h: hh - pad - 24 },
+        { x: hw + 24, y: pad, w: hw - pad - 24, h: hh - pad - 24 },
+        { x: pad, y: hh + 24, w: hw - pad - 24, h: hh - pad - 24 },
+        { x: hw + 24, y: hh + 24, w: hw - pad - 24, h: hh - pad - 24 },
       ];
     }
 
-    const qIdx = quadrant !== null ? ((quadrant % targetZones.length) + targetZones.length) % targetZones.length : Math.floor(Math.random() * targetZones.length);
-    const z = targetZones[qIdx];
+    let best = null;
+    let bestMinDist = -1;
+
     for (let attempt = 0; attempt < 32; attempt++) {
-      const rx = z.x + 12 + Math.random() * Math.max(8, (z.w || 64) - 24);
-      const ry = z.y + 12 + Math.random() * Math.max(8, (z.h || 64) - 24);
-      if (!this.isSolidAt(rx - 5, ry - 6, 10, 6)) {
-        return { x: Math.round(rx), y: Math.round(ry), quadrant: qIdx };
+      const qIdx = Math.floor(Math.random() * targetZones.length);
+      const z = targetZones[qIdx];
+      const rx = Math.round(z.x + 12 + Math.random() * Math.max(8, (z.w || 64) - 24));
+      const ry = Math.round(z.y + 12 + Math.random() * Math.max(8, (z.h || 64) - 24));
+      if (this.isSolidAt(rx - 5, ry - 6, 10, 6)) continue;
+
+      let minDist = 9999;
+      for (const av of avoidPositions) {
+        const d = Math.hypot(rx - av.x, ry - av.y);
+        if (d < minDist) minDist = d;
+      }
+      if (minDist >= 160) {
+        return { x: rx, y: ry, quadrant: qIdx };
+      }
+      if (minDist > bestMinDist) {
+        bestMinDist = minDist;
+        best = { x: rx, y: ry, quadrant: qIdx };
       }
     }
-    if (Array.isArray(z.center)) {
-      return { x: z.center[0], y: z.center[1], quadrant: qIdx };
+
+    if (best) return best;
+    const z0 = targetZones[0];
+    if (Array.isArray(z0.center)) {
+      return { x: z0.center[0], y: z0.center[1], quadrant: 0 };
     }
-    return { x: Math.round(z.x + (z.w || 32) / 2), y: Math.round(z.y + (z.h || 32) / 2), quadrant: qIdx };
+    return { x: Math.round(z0.x + (z0.w || 32) / 2), y: Math.round(z0.y + (z0.h || 32) / 2), quadrant: 0 };
+  }
+
+  isInsidePlayable(x, y) {
+    const pad = this.borderPx;
+    return x >= pad && y >= pad && x <= this.widthPx - pad && y <= this.heightPx - pad;
   }
 
   isSolidAt(x, y, w, h) {
@@ -241,7 +292,6 @@ export class CustomMapManager {
     ctx.drawImage(this.image, Math.round(-camX), Math.round(-camY));
   }
 
-  // Used by CombatManager for bullet collisions (indestructible cover/bunkers)
   getVisibleObjects(camX, camY, viewW, viewH) {
     const out = [];
     for (const o of this.bulletObstacles) {
@@ -253,7 +303,6 @@ export class CustomMapManager {
     return out;
   }
 
-  // Map PNG already has all props/structures baked in crisp pixel art!
   drawObject() {}
 
   getLights() {

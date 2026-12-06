@@ -1,17 +1,23 @@
 /**
- * Low-latency Web Audio API sound manager with polyphony, pitch jitter,
- * spatial distance attenuation, and looping rain/wind ambience.
+ * Low-latency Web Audio API sound manager with OGG/MP3/WAV fallback,
+ * immediate combat SFX preloading, consistent master volume, and tab visibility muting (الف-۱۸).
  */
 const SOUND_BASE = './assets/audio/';
+const MASTER_GAIN_LEVEL = 0.9;
 
-const PRELOAD_SOUNDS = [
+const CRITICAL_COMBAT_SOUNDS = [
+  'shot_pistol', 'shot_shotgun', 'shotgun_pump', 'shot_rifle', 'shot_sniper',
+  'dry_fire', 'reload_full', 'explosion', 'hit_marker', 'hit_flesh',
+  'impact_wall', 'impact_dirt', 'kill_confirm', 'armor_hit',
+  'player_hurt_1', 'player_hurt_2', 'player_death', 'respawn',
+  'enemy_death_1', 'enemy_death_2', 'pickup', 'chest_open', 'heal',
+];
+
+const ALL_PRELOAD_SOUNDS = [
+  ...CRITICAL_COMBAT_SOUNDS,
   'click', 'hover', 'select', 'confirm', 'back', 'error', 'type_key',
   'connect_success', 'deploy', 'hotbar_switch', 'weapon_draw',
-  'shot_pistol', 'shot_shotgun', 'shotgun_pump', 'shot_rifle', 'shot_sniper', 'shot_smg',
-  'dry_fire', 'reload_full', 'explosion',
-  'impact_wall', 'impact_dirt', 'hit_flesh', 'hit_marker', 'kill_confirm',
-  'armor_hit', 'player_hurt_1', 'player_hurt_2', 'player_death', 'respawn',
-  'enemy_death_1', 'enemy_death_2', 'low_hp_heartbeat', 'pickup',
+  'low_hp_heartbeat',
   'step_dirt_1', 'step_dirt_2', 'step_dirt_3',
   'step_metal_1', 'step_metal_2', 'step_metal_3',
   'step_mud_1', 'step_mud_2', 'step_mud_3',
@@ -34,10 +40,11 @@ export class AudioManager {
     this.ambienceStarted = false;
     this._ambienceNodes = [];
     this._lastPlayTime = new Map();
+    this._extOrder = this._detectFormats();
 
     const unlock = () => {
       this._ensureContext();
-      if (this.ctx && this.ctx.state === 'suspended') {
+      if (this.ctx && this.ctx.state === 'suspended' && !document.hidden) {
         this.ctx.resume().catch(() => {});
       }
       if (!this.ambienceStarted) {
@@ -46,6 +53,28 @@ export class AudioManager {
     };
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
+
+    // Pause ambience & audio cleanly when tab is hidden, restore on return (الف-۱۸)
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) {
+        this.ctx.suspend().catch(() => {});
+      } else if (!this.muted) {
+        this.ctx.resume().catch(() => {});
+      }
+    });
+  }
+
+  _detectFormats() {
+    // Prefer compressed OGG/MP3 if converted via tools/convert_audio.sh, fallback to WAV
+    const a = document.createElement('audio');
+    const order = [];
+    if (a && typeof a.canPlayType === 'function') {
+      if (a.canPlayType('audio/ogg; codecs="vorbis"')) order.push('ogg');
+      if (a.canPlayType('audio/mpeg')) order.push('mp3');
+    }
+    order.push('wav');
+    return order;
   }
 
   _ensureContext() {
@@ -61,15 +90,32 @@ export class AudioManager {
       this.compressor.release.value = 0.15;
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.92;
+      this.masterGain.gain.value = this.muted ? 0 : MASTER_GAIN_LEVEL;
       this.masterGain.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
-      // Warm up common SFX in background
-      for (const name of PRELOAD_SOUNDS) {
+
+      // Immediately preload critical combat SFX first, then the rest
+      for (const name of ALL_PRELOAD_SOUNDS) {
         this._loadBuffer(name);
       }
     }
     return this.ctx;
+  }
+
+  async _fetchFirstAvailable(name) {
+    // Check WAV directly unless OGG/MP3 exists; cache working extension once known
+    if (this._workingExt) {
+      const r = await fetch(`${SOUND_BASE}${name}.${this._workingExt}`).catch(() => null);
+      if (r && r.ok) return r.arrayBuffer();
+    }
+    for (const ext of this._extOrder) {
+      const r = await fetch(`${SOUND_BASE}${name}.${ext}`).catch(() => null);
+      if (r && r.ok) {
+        this._workingExt = ext;
+        return r.arrayBuffer();
+      }
+    }
+    return null;
   }
 
   async _loadBuffer(name) {
@@ -77,8 +123,7 @@ export class AudioManager {
     if (this.loading.has(name)) return this.loading.get(name);
     if (!this.ctx) return null;
 
-    const p = fetch(`${SOUND_BASE}${name}.wav`)
-      .then((r) => (r.ok ? r.arrayBuffer() : null))
+    const p = this._fetchFirstAvailable(name)
       .then((ab) => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
       .then((buf) => {
         if (buf) this.buffers.set(name, buf);
@@ -97,13 +142,13 @@ export class AudioManager {
     this.muted = !this.muted;
     localStorage.setItem('tlr_muted', this.muted ? '1' : '0');
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : MASTER_GAIN_LEVEL, this.ctx.currentTime, 0.03);
     }
     return this.muted;
   }
 
-  play(name, volume = 0.65, jitter = 0.04, minGapMs = 20) {
-    if (this.muted) return;
+  play(name, volume = 0.65, jitter = 0.04, minGapMs = 20, pitchShift = 1.0) {
+    if (this.muted || document.hidden) return;
     const ctx = this._ensureContext();
     if (!ctx || ctx.state === 'suspended') return;
 
@@ -120,14 +165,18 @@ export class AudioManager {
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    if (jitter > 0) {
-      src.playbackRate.value = 1 + (Math.random() - 0.5) * 2 * jitter;
-    }
+    src.playbackRate.value = pitchShift * (jitter > 0 ? 1 + (Math.random() - 0.5) * 2 * jitter : 1);
     const gain = ctx.createGain();
     gain.gain.value = Math.max(0, Math.min(2.2, volume * this.sfxVolume));
     src.connect(gain);
     gain.connect(this.masterGain);
     src.start(0);
+  }
+
+  playStreak(streak) {
+    const pitch = streak >= 7 ? 1.24 : streak >= 5 ? 1.14 : 1.06;
+    this.play('kill_confirm', 0.85, 0.01, 10, pitch);
+    setTimeout(() => this.play('confirm', 0.72, 0.01, 10, pitch + 0.08), 110);
   }
 
   playRandom(names, volume = 0.6, jitter = 0.06, minGapMs = 30) {
@@ -151,20 +200,20 @@ export class AudioManager {
       smg: 'shot_smg',
     };
     const localVol = {
-      pistol: 1.25,
-      shotgun: 1.55,
-      ak_rifle: 1.35,
-      sniper: 1.75,
-      smg: 1.2,
+      pistol: 1.2,
+      shotgun: 1.5,
+      ak_rifle: 1.3,
+      sniper: 1.7,
+      smg: 1.15,
     };
     const sfx = map[weaponId] || 'shot_pistol';
     if (isLocal) {
-      this.play(sfx, localVol[weaponId] || 1.3, 0.04, 22);
+      this.play(sfx, localVol[weaponId] || 1.25, 0.04, 22);
       if (weaponId === 'shotgun') {
-        setTimeout(() => this.play('shotgun_pump', 0.95, 0.03, 50), 210);
+        setTimeout(() => this.play('shotgun_pump', 0.9, 0.03, 50), 210);
       }
     } else {
-      this.playAt(sfx, wx, wy, lx, ly, 1.15, 520);
+      this.playAt(sfx, wx, wy, lx, ly, 1.1, 520);
     }
   }
 

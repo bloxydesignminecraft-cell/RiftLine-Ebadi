@@ -1,9 +1,9 @@
-import { TILE_SIZE } from './world/biomes.js?v=9';
-import { PLAYER_CLASSES, getPlayerSprite, normalizeDir } from './sprites.js?v=16';
-import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=16';
+import { GAME_CONFIG } from './config.js?v=20';
+import { PLAYER_CLASSES, getPlayerSprite, normalizeDir } from './sprites.js?v=20';
+import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=20';
 
-const MAX_STACK = 64;
-const SINGLE_STACK = new Set(['wooden_axe', 'wooden_pickaxe', 'pistol', 'shotgun', 'ak_rifle', 'sniper']);
+const MAX_STACK = 12;
+const SINGLE_STACK = new Set(['pistol', 'shotgun', 'ak_rifle', 'sniper']);
 const ANGLE_DIRS = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
 
 export function vectorToDir8(dx, dy) {
@@ -29,7 +29,8 @@ export function dir8ToVector(dir) {
 }
 
 /**
- * Player entity: 24x24 8-direction sprite, 360° mouse aiming, weapons & ammo, reload, and hotbar.
+ * Player entity: 24x24 8-direction sprite, analog movement, sprint stamina,
+ * 360° aiming, spawn shield, downed/revive state, and server-synced loadout.
  */
 export class Player {
   constructor(x, y) {
@@ -45,34 +46,41 @@ export class Player {
 
     this.speed = 74;
     this.dir = 's';
-    this.aimAngle = 0; // radians (0 = east)
+    this.aimAngle = 0;
     this.moving = false;
+    this.isSprinting = false;
     this.walkTimer = 0;
     this.idleTimer = 0;
     this.flyMode = false;
+
+    // Sprint stamina (د-۱)
+    this.stamina = GAME_CONFIG.sprint.maxStamina;
+    this.maxStamina = GAME_CONFIG.sprint.maxStamina;
+    this.staminaRegenDelay = 0;
+    this.exhausted = false;
 
     this.health = 100;
     this.maxHealth = 100;
     this.armor = 50;
     this.maxArmor = 50;
-    this.hunger = 20;
-    this.maxHunger = 20;
     this.alive = true;
+    this.downed = false;
+    this.reviveProgress = 0;
+    this.shieldTimer = 0;
     this.hitFlashTimer = 0;
+    this.hitShakeTimer = 0;
     this.deathTimer = 0;
+
+    // Scoring stats
     this.kills = 0;
     this.deaths = 0;
+    this.score = 0;
+    this.streak = 0;
+    this.zombieKills = 0;
+
     this.selectedSlot = 0;
-
     this.hotbar = new Array(9).fill(null);
-
-    // Per-weapon ammo store
     this.ammo = {};
-    for (const def of Object.values(WEAPONS)) {
-      if (def.category === 'gun') {
-        this.ammo[def.id] = { mag: def.magSize, reserve: def.startReserve };
-      }
-    }
 
     // Combat / weapon state
     this.fireCooldown = 0;
@@ -87,13 +95,12 @@ export class Player {
     this.swingTimer = 0;
     this.swingDuration = 0.16;
     this.actionCooldown = 0;
+    this.onReloadComplete = null;
 
-    // Default starter combat + survival loadout
     this._initDefaultLoadout();
   }
 
   _initDefaultLoadout() {
-    // Every player spawns with ONLY a 9mm Pistol; advanced weapons & gear are looted from chests/crates!
     this.hotbar.fill(null);
     this.hotbar[0] = { id: 'pistol', count: 1 };
     this.selectedSlot = 0;
@@ -101,22 +108,78 @@ export class Player {
       if (def.category === 'gun') {
         this.ammo[def.id] = {
           mag: def.magSize,
-          reserve: def.id === 'pistol' ? 36 : def.magSize * 2,
+          reserve: def.startReserve,
         };
       }
     }
   }
 
-  respawn(x, y) {
+  respawn(x, y, shieldSec = GAME_CONFIG.ffa.spawnShieldSec) {
     this.x = x;
     this.y = y;
     this.alive = true;
+    this.downed = false;
+    this.reviveProgress = 0;
     this.health = this.maxHealth;
     this.armor = this.maxArmor;
+    this.stamina = this.maxStamina;
+    this.exhausted = false;
+    this.shieldTimer = Math.max(0, shieldSec);
     this.hitFlashTimer = 0;
+    this.hitShakeTimer = 0;
     this.deathTimer = 0;
     this.cancelReload();
     this._initDefaultLoadout();
+  }
+
+  syncFromServer(msg) {
+    if (msg.hp !== undefined) this.health = msg.hp;
+    if (msg.maxHp !== undefined) this.maxHealth = msg.maxHp;
+    if (msg.armor !== undefined) this.armor = msg.armor;
+    if (msg.maxArmor !== undefined) this.maxArmor = msg.maxArmor;
+    if (msg.score !== undefined) this.score = msg.score;
+    if (msg.kills !== undefined) this.kills = msg.kills;
+    if (msg.deaths !== undefined) this.deaths = msg.deaths;
+    if (msg.streak !== undefined) this.streak = msg.streak;
+    if (msg.zombieKills !== undefined) this.zombieKills = msg.zombieKills;
+
+    if (msg.ammo && typeof msg.ammo === 'object') {
+      for (const [wid, st] of Object.entries(msg.ammo)) {
+        if (this.ammo[wid]) {
+          this.ammo[wid].mag = st.mag;
+          this.ammo[wid].reserve = st.reserve;
+        }
+      }
+    }
+
+    if (Array.isArray(msg.weapons)) {
+      for (const wid of msg.weapons) {
+        if (!this.hasItem(wid)) {
+          this.addItem(wid, 1);
+        }
+      }
+      // Remove weapons not owned on server (e.g. after round reset)
+      for (let i = 0; i < this.hotbar.length; i++) {
+        const s = this.hotbar[i];
+        if (s && s.id !== 'grenade' && WEAPONS[s.id] && !msg.weapons.includes(s.id)) {
+          this.hotbar[i] = null;
+        }
+      }
+    }
+
+    if (typeof msg.grenades === 'number') {
+      const gIdx = this.hotbar.findIndex((s) => s && s.id === 'grenade');
+      if (msg.grenades > 0) {
+        if (gIdx >= 0) this.hotbar[gIdx].count = msg.grenades;
+        else this.addItem('grenade', msg.grenades);
+      } else if (gIdx >= 0) {
+        this.hotbar[gIdx] = null;
+      }
+    }
+  }
+
+  hasItem(itemId) {
+    return this.hotbar.some((s) => s && s.id === itemId && s.count > 0);
   }
 
   cycleClass() {
@@ -181,7 +244,7 @@ export class Player {
     this.reloadWeaponId = w.id;
     this.reloadDuration = w.reloadTime;
     this.reloadTimer = w.reloadTime;
-    if (audio) audio.play('reload_full', 0.92, 0.03, 120);
+    if (audio) audio.play('reload_full', 0.9, 0.03, 120);
     return true;
   }
 
@@ -194,11 +257,13 @@ export class Player {
       const loaded = Math.min(needed, st.reserve);
       st.mag += loaded;
       st.reserve -= loaded;
+      if (this.onReloadComplete) this.onReloadComplete(wid);
     }
     this.cancelReload();
   }
 
   tryFire(combat, camera, effects, audio = null) {
+    if (!this.alive || this.downed) return null;
     const w = this.getHeldWeapon();
     if (!w || this.fireCooldown > 0 || this.reloading) return null;
 
@@ -232,10 +297,10 @@ export class Player {
     this.shootAnimTimer = 0.11;
 
     const pivot = this.getWeaponPivot();
-    const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local', null, audio, this);
+    const spreadMult = this.isSprinting ? GAME_CONFIG.sprint.spreadMult : 1.0;
+    const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local', null, audio, this, spreadMult);
     if (camera) camera.triggerShake(w.shake, 0.08);
 
-    // Auto-reload when mag hits 0 and reserve remains
     if (st.mag === 0 && st.reserve > 0) {
       this.startReload(audio);
     }
@@ -269,41 +334,9 @@ export class Player {
     return count - remaining;
   }
 
-  getToolDamage(targetType) {
-    const held = this.getHeldItem();
-    const id = held ? held.id : null;
-    if (id === 'wooden_axe') {
-      if (
-        targetType === 'tree' ||
-        targetType === 'dead_tree' ||
-        targetType === 'stump' ||
-        targetType === 'driftwood' ||
-        targetType === 'log_mossy' ||
-        targetType === 'bush' ||
-        targetType === 'prop'
-      ) {
-        return 20;
-      }
-      return 6;
-    }
-    if (id === 'wooden_pickaxe') {
-      if (targetType === 'rock' || targetType === 'boulder' || targetType === 'brazier' || targetType === 'prop') {
-        return 20;
-      }
-      return 7;
-    }
-    return 5;
-  }
-
-  getSwingCooldown() {
-    const held = this.getHeldItem();
-    if (held && (held.id === 'wooden_axe' || held.id === 'wooden_pickaxe')) return 0.26;
-    return 0.36;
-  }
-
   triggerSwing() {
     this.swingTimer = this.swingDuration;
-    this.actionCooldown = this.getSwingCooldown();
+    this.actionCooldown = 0.34;
   }
 
   aimAt(worldX, worldY) {
@@ -316,39 +349,23 @@ export class Player {
     }
   }
 
-  faceToward(worldX, worldY) {
-    this.aimAt(worldX, worldY);
-  }
-
-  getTargetTile(mouseWorld = null) {
-    const cx = this.x;
-    const cy = this.y - 6;
-
-    if (mouseWorld) {
-      const dist = Math.hypot(mouseWorld.x - cx, mouseWorld.y - cy);
-      if (dist <= TILE_SIZE * 1.75) {
-        return {
-          tx: Math.floor(mouseWorld.x / TILE_SIZE),
-          ty: Math.floor(mouseWorld.y / TILE_SIZE),
-        };
-      }
-    }
-
-    const reach = 14;
-    const v = dir8ToVector(this.dir);
-    return {
-      tx: Math.floor((cx + v.x * reach) / TILE_SIZE),
-      ty: Math.floor((cy + v.y * reach) / TILE_SIZE),
-    };
+  aimAngleDirect(angle) {
+    this.aimAngle = angle;
+    this.dir = vectorToDir8(Math.cos(angle), Math.sin(angle));
   }
 
   update(dt, input, chunkManager) {
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
-    if (!this.alive) {
+    if (this.hitShakeTimer > 0) this.hitShakeTimer = Math.max(0, this.hitShakeTimer - dt);
+    if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+
+    if (!this.alive || this.downed) {
       this.deathTimer += dt;
       this.moving = false;
+      this.isSprinting = false;
       return;
     }
+
     if (this.swingTimer > 0) this.swingTimer = Math.max(0, this.swingTimer - dt);
     if (this.actionCooldown > 0) this.actionCooldown = Math.max(0, this.actionCooldown - dt);
     if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
@@ -365,9 +382,11 @@ export class Player {
 
     let dx = 0;
     let dy = 0;
+    let analogMag = 1;
     if (input.virtualMove) {
       dx = input.virtualMove.x;
       dy = input.virtualMove.y;
+      analogMag = Math.min(1, Math.hypot(dx, dy));
     } else {
       if (input.isDown('up')) dy -= 1;
       if (input.isDown('down')) dy += 1;
@@ -377,28 +396,51 @@ export class Player {
 
     this.moving = dx !== 0 || dy !== 0;
 
+    // Sprint stamina logic (د-۱)
+    const sprintCfg = GAME_CONFIG.sprint;
+    const wantsSprint = this.moving && input.isDown('sprint') && !this.exhausted && this.stamina > 0;
+    if (wantsSprint) {
+      this.isSprinting = true;
+      this.stamina = Math.max(0, this.stamina - sprintCfg.drainPerSec * dt);
+      this.staminaRegenDelay = sprintCfg.regenDelay;
+      if (this.stamina <= 0) {
+        this.exhausted = true;
+        this.isSprinting = false;
+      }
+    } else {
+      this.isSprinting = false;
+      if (this.staminaRegenDelay > 0) {
+        this.staminaRegenDelay = Math.max(0, this.staminaRegenDelay - dt);
+      } else if (this.stamina < this.maxStamina) {
+        this.stamina = Math.min(this.maxStamina, this.stamina + sprintCfg.regenPerSec * dt);
+        if (this.exhausted && this.stamina >= sprintCfg.exhaustedThreshold) {
+          this.exhausted = false;
+        }
+      }
+    }
+
     if (this.moving) {
-      if (!this.getHeldWeapon()) {
+      if (!this.getHeldWeapon() && !input.virtualAim.active) {
         this.dir = vectorToDir8(dx, dy);
         this.aimAngle = Math.atan2(dy, dx);
       }
 
-      const len = Math.hypot(dx, dy);
-      const speedMult = input.isDown('sprint') ? 1.42 : 1.0;
+      const len = Math.hypot(dx, dy) || 1;
+      const speedMult = (this.isSprinting ? sprintCfg.speedMult : 1.0) * analogMag;
       const vx = (dx / len) * this.speed * speedMult * dt;
       const vy = (dy / len) * this.speed * speedMult * dt;
 
       if (this.flyMode) {
         this.x += vx * 2.4;
         this.y += vy * 2.4;
-      } else {
+      } else if (chunkManager) {
         const hbX = this.getHitbox(this.x + vx, this.y);
         if (!chunkManager.isSolidAt(hbX.x, hbX.y, hbX.w, hbX.h)) this.x += vx;
         const hbY = this.getHitbox(this.x, this.y + vy);
         if (!chunkManager.isSolidAt(hbY.x, hbY.y, hbY.w, hbY.h)) this.y += vy;
       }
 
-      this.walkTimer += dt * (input.isDown('sprint') ? 12 : 9);
+      this.walkTimer += dt * (this.isSprinting ? 12 : 9) * Math.max(0.45, analogMag);
     } else {
       this.walkTimer = 0;
     }
@@ -417,42 +459,60 @@ export class Player {
     ctx.translate(px, py);
     ctx.rotate(this.aimAngle);
     if (aimLeft) ctx.scale(1, -1);
-
-    // Slight reload tilt
-    if (this.reloading) {
-      ctx.rotate(-0.45);
-    }
-
-    const offsetX = 2 - this.recoilOffset;
-    const offsetY = -8;
-    ctx.drawImage(heldSprite, Math.round(offsetX), offsetY);
+    if (this.reloading) ctx.rotate(-0.45);
+    ctx.drawImage(heldSprite, Math.round(2 - this.recoilOffset), -8);
     ctx.restore();
   }
 
-  draw(ctx, sprites, camX, camY) {
+  draw(ctx, sprites, camX, camY, animTime = 0) {
     const v = dir8ToVector(this.dir);
     const lungeX = this.swingTimer > 0 ? Math.round(v.x * 1.5) : 0;
     const lungeY = this.swingTimer > 0 ? Math.round(v.y * 1.5) : 0;
+    const shakeX = this.hitShakeTimer > 0 ? Math.round((Math.random() - 0.5) * 3) : 0;
 
-    const drawX = Math.round(this.x - 12 - camX) + lungeX;
+    const drawX = Math.round(this.x - 12 - camX) + lungeX + shakeX;
     const drawY = Math.round(this.y - 22 - camY) + lungeY;
 
-    // Soft ground shadow
+    // Ground shadow
     ctx.save();
     ctx.fillStyle = 'rgba(6, 10, 14, 0.44)';
     ctx.beginPath();
-    ctx.ellipse(Math.round(this.x - camX), Math.round(this.y - 1 - camY), this.alive ? 6 : 8, 2.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(Math.round(this.x - camX), Math.round(this.y - 1 - camY), this.alive && !this.downed ? 6 : 8, 2.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
     const hd = sprites.playerHitDeath?.[this.className] || sprites.playerHitDeath?.ranger;
-    if (!this.alive) {
+
+    if (!this.alive || this.downed) {
       if (hd?.death) {
-        const dIdx = Math.min(3, Math.floor(this.deathTimer * 7));
+        const dIdx = this.downed ? 2 : Math.min(3, Math.floor(this.deathTimer * 7));
         ctx.drawImage(hd.death[dIdx], drawX, drawY);
+      }
+      if (this.downed) {
+        const bx = Math.round(this.x - camX);
+        const by = drawY - 4;
+        ctx.save();
+        ctx.font = 'bold 6px "Minecraftia", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ff6b6b';
+        ctx.fillText('DOWNED', bx, by);
+        if (this.reviveProgress > 0) {
+          ctx.fillStyle = 'rgba(0,0,0,0.8)';
+          ctx.fillRect(bx - 12, by + 2, 24, 4);
+          ctx.fillStyle = '#58e076';
+          ctx.fillRect(bx - 11, by + 3, Math.round(22 * this.reviveProgress), 2);
+        }
+        ctx.restore();
       }
       return;
     }
+
+    // Spawn shield blink & ring (الف-۱۳)
+    const shielded = this.shieldTimer > 0;
+    const blinkAlpha = shielded && Math.sin(animTime * 22) > 0 ? 0.55 : 1.0;
+
+    ctx.save();
+    ctx.globalAlpha = blinkAlpha;
 
     const weapon = this.getHeldWeapon();
     const drawWeaponBehind = weapon && Math.sin(this.aimAngle) < -0.25;
@@ -493,7 +553,19 @@ export class Player {
       this._drawHeldWeapon(ctx, sprites, camX, camY, weapon);
     }
 
-    // Subtle reload progress bar above head
+    ctx.restore();
+
+    if (shielded) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(79, 210, 255, 0.72)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(Math.round(this.x - camX), Math.round(this.y - 10 - camY), 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Reload progress bar above head
     if (this.reloading && this.reloadDuration > 0) {
       const progress = 1 - Math.max(0, this.reloadTimer / this.reloadDuration);
       const bx = Math.round(this.x - 9 - camX);
@@ -504,7 +576,7 @@ export class Player {
       ctx.fillRect(bx, by, Math.round(18 * progress), 2);
     }
 
-    // Subtle pixel swing arc during melee swingTimer
+    // Melee swing arc
     if (this.swingTimer > 0) {
       const p = this.swingTimer / this.swingDuration;
       const ang = Math.atan2(v.y, v.x);

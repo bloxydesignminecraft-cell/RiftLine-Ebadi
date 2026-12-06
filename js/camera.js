@@ -1,6 +1,11 @@
+import { GAME_CONFIG } from './config.js?v=20';
+
 /**
- * Integer-snapped pixel-art camera with 3x-4x integer scaling,
- * full-window viewport coverage, and world-bounds clamping.
+ * Fair-FOV pixel-art camera:
+ * - Maintains a consistent logical world area (~320x180 = 57,600 sq units) across all devices
+ *   so large monitors do not gain an unfair field-of-view advantage over phones (الف-۹).
+ * - Uses visualViewport and removes the old 160px minimum width clamp so portrait phones
+ *   render cleanly edge-to-edge without horizontal clipping (الف-۴).
  */
 export class Camera {
   constructor(canvas, worldWidth, worldHeight) {
@@ -10,9 +15,9 @@ export class Camera {
 
     this.x = 0;
     this.y = 0;
-    this.viewWidth = 320;
-    this.viewHeight = 180;
-    this.scale = 4;
+    this.viewWidth = GAME_CONFIG.camera.baseWidth;
+    this.viewHeight = GAME_CONFIG.camera.baseHeight;
+    this.scale = 3;
 
     this.shakeTime = 0;
     this.shakeDuration = 0;
@@ -22,23 +27,25 @@ export class Camera {
   }
 
   resize() {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vv = window.visualViewport;
+    const vw = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
+    const vh = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
 
-    // 3x-4x integer zoom so 16x16 tiles and the player are clearly visible
-    const fitScale = Math.floor(Math.min(vw / 320, vh / 180));
-    this.scale = Math.max(3, Math.min(4, fitScale));
+    const targetArea = GAME_CONFIG.camera.baseWidth * GAME_CONFIG.camera.baseHeight; // 57,600
+    // Constant logical world area across every aspect ratio & screen resolution
+    const rawScale = Math.sqrt((vw * vh) / targetArea);
+    this.scale = Math.max(1.5, Math.min(8, rawScale));
 
-    this.viewWidth = Math.max(160, Math.ceil(vw / this.scale));
-    this.viewHeight = Math.max(120, Math.ceil(vh / this.scale));
+    this.viewWidth = Math.max(120, Math.round(vw / this.scale));
+    this.viewHeight = Math.max(120, Math.round(vh / this.scale));
 
     this.canvas.width = this.viewWidth;
     this.canvas.height = this.viewHeight;
-    this.canvas.style.width = `${this.viewWidth * this.scale}px`;
-    this.canvas.style.height = `${this.viewHeight * this.scale}px`;
+    this.canvas.style.width = `${vw}px`;
+    this.canvas.style.height = `${vh}px`;
 
     const ctx = this.canvas.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
+    if (ctx) ctx.imageSmoothingEnabled = false;
 
     this.clamp();
   }
@@ -77,14 +84,24 @@ export class Camera {
   clamp() {
     const maxX = Math.max(0, this.worldWidth - this.viewWidth);
     const maxY = Math.max(0, this.worldHeight - this.viewHeight);
-    this.x = Math.max(0, Math.min(maxX, this.x));
-    this.y = Math.max(0, Math.min(maxY, this.y));
+    if (this.worldWidth <= this.viewWidth) {
+      this.x = -(this.viewWidth - this.worldWidth) / 2;
+    } else {
+      this.x = Math.max(0, Math.min(maxX, this.x));
+    }
+    if (this.worldHeight <= this.viewHeight) {
+      this.y = -(this.viewHeight - this.worldHeight) / 2;
+    } else {
+      this.y = Math.max(0, Math.min(maxY, this.y));
+    }
   }
 
   screenToWorld(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
-    const px = (clientX - rect.left) / this.scale;
-    const py = (clientY - rect.top) / this.scale;
+    const scaleX = rect.width / this.viewWidth;
+    const scaleY = rect.height / this.viewHeight;
+    const px = (clientX - rect.left) / (scaleX || this.scale);
+    const py = (clientY - rect.top) / (scaleY || this.scale);
     return {
       x: px + this.snapX,
       y: py + this.snapY,
@@ -103,7 +120,6 @@ export class Camera {
     return Math.round((Math.random() * 2 - 1) * mag);
   }
 
-  /** Integer-snapped top-left camera coordinates */
   get snapX() {
     return Math.round(this.x) + this._shakeOffsetX;
   }

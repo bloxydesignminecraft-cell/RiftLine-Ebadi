@@ -1,5 +1,5 @@
-﻿import { Game } from './game.js?v=18';
-import { createSpriteAtlas, loadArtAtlas } from './sprites.js?v=16';
+﻿import { Game } from './game.js?v=20';
+import { createSpriteAtlas, loadArtAtlas } from './sprites.js?v=20';
 
 window.addEventListener('DOMContentLoaded', async () => {
   const canvas = document.getElementById('game-canvas');
@@ -8,6 +8,3 @@ window.addEventListener('DOMContentLoaded', async () => {
   const game = new Game(canvas, undefined, sprites);
   game.start();
 });
-
-
-

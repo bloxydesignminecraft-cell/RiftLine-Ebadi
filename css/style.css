@@ -22,6 +22,14 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../assets/fonts/Vazirmatn-Regular.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg-void: #070a12;
   --panel-bg: rgba(19, 24, 41, 0.94);
@@ -38,6 +46,13 @@
   --text-muted: #93a0bf;
   --slot-bg: #0d111e;
   --slot-selected: #f2a93b;
+  --app-height: 100dvh;
+}
+
+.fa-font {
+  font-family: "Vazirmatn", "Minecraftia", sans-serif !important;
+  direction: rtl;
+  unicode-bidi: plaintext;
 }
 
 * {
@@ -46,48 +61,56 @@
   padding: 0;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 html,
 body {
   width: 100%;
-  height: 100%;
+  height: var(--app-height, 100dvh);
   overflow: hidden;
   background-color: var(--bg-void);
   color: var(--text-main);
   font-family: "Minecraftia", "Courier New", Courier, monospace;
   -webkit-font-smoothing: none;
   -moz-osx-font-smoothing: grayscale;
-  font-smooth: never;
   text-rendering: optimizeSpeed;
+  overscroll-behavior: none;
 }
 
 #game-container {
   position: relative;
   width: 100vw;
-  height: 100vh;
+  height: var(--app-height, 100dvh);
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--bg-void);
+  overflow: hidden;
 }
 
 #game-canvas {
   display: block;
   outline: none;
   cursor: none;
+  touch-action: none;
   image-rendering: -moz-crisp-edges;
   image-rendering: -webkit-crisp-edges;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  background-color: #122940;
+  background-color: #0d1522;
 }
 
 #hud-overlay {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  padding: 12px;
+  touch-action: none;
+  padding:
+    max(8px, env(safe-area-inset-top))
+    max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -97,8 +120,167 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
+  gap: 8px;
 }
+
+.hud-center-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.hud-match-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px !important;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.mb-mode {
+  padding: 1px 5px;
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 9px;
+  font-weight: bold;
+  color: #070a12;
+  background: var(--accent-gold);
+}
+.mb-mode.coop { background: var(--accent-green); }
+.mb-mode.red { background: var(--accent-red); color: #fff; }
+.mb-main { color: var(--text-main); font-weight: bold; }
+.mb-sub { color: var(--text-muted); font-size: 10px; }
+
+.hud-boss-bar {
+  width: min(260px, 46vw);
+  background: rgba(13, 17, 30, 0.92);
+  border: 2px solid #6b242c;
+  padding: 3px 6px;
+  text-align: center;
+}
+.boss-text {
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 9px;
+  color: #ff6b6b;
+  margin-bottom: 2px;
+}
+.boss-track {
+  height: 7px;
+  background: #14080a;
+  border: 1px solid #05070e;
+}
+.boss-fill {
+  height: 100%;
+  background: linear-gradient(180deg, #ff5454 0%, #a81c1c 100%);
+  transition: width 0.1s linear;
+}
+
+.hud-right-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.hud-minimap-wrap {
+  padding: 3px !important;
+  pointer-events: none;
+}
+#hud-minimap {
+  display: block;
+  width: 112px;
+  height: 74px;
+  image-rendering: pixelated;
+  border: 1px solid #2c3754;
+}
+
+.reconnect-banner {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  background: rgba(180, 38, 38, 0.95);
+  border: 2px solid #ff9494;
+  color: #fff;
+  padding: 6px 14px;
+  font-size: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+}
+
+.center-banner {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  background: rgba(13, 18, 34, 0.88);
+  border: 2px solid #2c3754;
+  padding: 8px 18px;
+  text-align: center;
+  max-width: 88vw;
+  pointer-events: none;
+  animation: kfIn 0.2s ease-out;
+}
+.cb-title {
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 15px;
+  letter-spacing: 1px;
+  text-shadow: 2px 2px 0 #000;
+}
+.cb-sub {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-main);
+}
+.center-banner.rtl-fa .cb-sub,
+.center-banner.rtl-fa .cb-title {
+  font-family: "Vazirmatn", "Minecraftia", sans-serif;
+}
+
+.mobile-hitmarker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 20px;
+  font-weight: bold;
+  color: #ffffff;
+  text-shadow: 0 0 6px #ff4d4d, 1px 1px 0 #000;
+  pointer-events: none;
+  z-index: 16;
+}
+
+.tutorial-overlay {
+  position: absolute;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  background: rgba(13, 18, 34, 0.94);
+  border: 2px solid var(--accent-cyan);
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  max-width: min(92vw, 440px);
+  pointer-events: auto;
+  text-align: center;
+}
+.tutorial-title {
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 11px;
+  color: var(--accent-cyan);
+}
+.tutorial-body {
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+.tutorial-body strong { color: var(--accent-gold); }
 
 .pixel-panel {
   background: var(--panel-bg);
@@ -113,18 +295,20 @@ body {
 .hud-stats {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-width: 196px;
+  gap: 4px;
+  min-width: 176px;
 }
 
 .bar-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
-
-.bar-row.compact .bar-track {
-  height: 7px;
+.bar-row.stamina-row {
+  gap: 5px;
+}
+.bar-track.stamina-track {
+  height: 5px;
 }
 
 .bar-label {
@@ -135,7 +319,7 @@ body {
 }
 .bar-label.hp { color: #ff6b6b; }
 .bar-label.ar { color: #6bc5ff; }
-.bar-label.fd { color: #f0b15a; }
+.bar-label.st { color: #9be38d; font-size: 8px; }
 
 .bar-track {
   flex: 1;
@@ -152,20 +336,21 @@ body {
 }
 .bar-fill.hp {
   background: linear-gradient(180deg, #e84c4c 0%, #b52424 100%);
-  box-shadow: inset 0 2px 0 rgba(255, 195, 195, 0.35);
 }
 .bar-fill.ar {
   background: linear-gradient(180deg, #4ca8e8 0%, #24689c 100%);
-  box-shadow: inset 0 2px 0 rgba(195, 232, 255, 0.35);
 }
-.bar-fill.fd {
-  background: linear-gradient(180deg, #e09641 0%, #a86420 100%);
+.bar-fill.st {
+  background: linear-gradient(180deg, #7be06b 0%, #3d9133 100%);
+}
+.bar-fill.st.exhausted {
+  background: #d9644a;
 }
 
 .bar-val {
   font-size: 10px;
   font-weight: bold;
-  width: 46px;
+  width: 44px;
   text-align: right;
   color: var(--text-main);
   text-shadow: 1px 1px 0 #000;
@@ -179,44 +364,39 @@ body {
 }
 
 .hud-clock {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: bold;
   color: var(--text-main);
   text-shadow: 1px 1px 0 #000;
 }
 
 .hud-biome {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-muted);
   text-shadow: 1px 1px 0 #000;
 }
 
 .hud-debug {
   align-self: flex-start;
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: 10px;
+  line-height: 1.4;
   color: #b7e3c4;
   text-shadow: 1px 1px 0 #000;
 }
+.hud-debug .debug-hint { color: #e6c97a; }
 
-.hud-debug .debug-hint {
-  color: #e6c97a;
-}
-
-.hidden {
-  display: none !important;
-}
+.hidden { display: none !important; }
 
 .hud-bottom {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: flex-end;
-  gap: 12px;
+  gap: 10px;
 }
 
 .hud-weapon {
   justify-self: end;
-  min-width: 190px;
+  min-width: 175px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -229,8 +409,8 @@ body {
 }
 
 .weapon-icon-canvas {
-  width: 48px;
-  height: 24px;
+  width: 44px;
+  height: 22px;
   image-rendering: pixelated;
   background: #10151a;
   border: 1px solid #393f47;
@@ -251,14 +431,13 @@ body {
 }
 
 .weapon-ammo {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: bold;
   color: #fff6df;
   text-shadow: 1px 1px 0 #000;
 }
 .weapon-ammo.low { color: #ff6b6b; }
-.ammo-sep { color: var(--text-muted); font-size: 11px; }
-.ammo-res { color: var(--text-muted); font-size: 11px; }
+.ammo-sep, .ammo-res { color: var(--text-muted); font-size: 11px; }
 
 .reload-bar-wrap {
   height: 4px;
@@ -282,6 +461,7 @@ body {
   gap: 4px;
   padding: 5px;
   pointer-events: auto;
+  touch-action: none;
 }
 
 .hotbar-slot {
@@ -295,12 +475,10 @@ body {
   color: var(--text-muted);
   font-family: inherit;
 }
-
+.hotbar-slot.mobile-hidden { display: none; }
 .hotbar-slot.selected {
   border-color: var(--slot-selected);
-  box-shadow:
-    inset 0 0 0 1px #fff2c2,
-    0 0 6px rgba(217, 167, 74, 0.55);
+  box-shadow: inset 0 0 0 1px #fff2c2, 0 0 6px rgba(217, 167, 74, 0.55);
 }
 
 .slot-num {
@@ -336,17 +514,17 @@ body {
 }
 
 .net-btn {
-  margin-top: 4px;
   pointer-events: auto;
   background: #1a242b;
   color: #cbd5db;
   border: 1px solid #4d4033;
-  padding: 2px 6px;
+  padding: 3px 6px;
   font-family: inherit;
   font-size: 10px;
   cursor: pointer;
 }
 .net-btn.online { color: #8fe388; border-color: #4b8c47; }
+
 .net-modal {
   position: absolute;
   top: 56px;
@@ -356,7 +534,7 @@ body {
   flex-direction: column;
   gap: 6px;
   pointer-events: auto;
-  z-index: 20;
+  z-index: 25;
   font-size: 11px;
 }
 .net-title { font-weight: bold; color: #f7d87c; }
@@ -368,6 +546,8 @@ body {
   padding: 4px 6px;
   font-family: inherit;
   font-size: 11px;
+  user-select: text;
+  -webkit-user-select: text;
 }
 .net-actions { display: flex; gap: 6px; margin-top: 2px; }
 .net-actions button {
@@ -382,10 +562,14 @@ body {
 }
 .net-actions button:last-child { background: #262b30; border-color: #4f575e; }
 
+/* =========================================================
+   TWIN-STICK MOBILE TOUCH CONTROLS (الف-۱, الف-۲, الف-۵)
+   ========================================================= */
 .touch-controls {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  touch-action: none;
   z-index: 15;
   --touch-scale: 1;
 }
@@ -411,83 +595,96 @@ body {
   color: var(--accent-gold);
   pointer-events: auto;
 }
+
 .touch-stick.pixel-dpad {
   position: absolute;
-  bottom: 72px;
-  left: 16px;
-  width: 104px;
-  height: 104px;
-  border-radius: 4px;
-  background: rgba(13, 17, 30, 0.72);
+  bottom: max(60px, calc(env(safe-area-inset-bottom) + 52px));
+  left: max(14px, env(safe-area-inset-left));
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: rgba(13, 17, 30, 0.65);
   border: 3px solid #05070e;
-  box-shadow: inset 0 0 0 2px #36456b, 0 4px 0 rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 0 0 2px #36456b, 0 4px 0 rgba(0, 0, 0, 0.5);
   pointer-events: auto;
   touch-action: none;
   transform: scale(var(--touch-scale));
   transform-origin: bottom left;
 }
+
 .dpad-arrow {
   position: absolute;
-  font-size: 11px;
+  font-size: 10px;
   color: #6b7ea8;
   pointer-events: none;
 }
-.dpad-arrow.up { top: 4px; left: 50%; transform: translateX(-50%); }
-.dpad-arrow.down { bottom: 4px; left: 50%; transform: translateX(-50%); }
-.dpad-arrow.left { left: 6px; top: 50%; transform: translateY(-50%); }
-.dpad-arrow.right { right: 6px; top: 50%; transform: translateY(-50%); }
+.dpad-arrow.up { top: 6px; left: 50%; transform: translateX(-50%); }
+.dpad-arrow.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.dpad-arrow.left { left: 8px; top: 50%; transform: translateY(-50%); }
+.dpad-arrow.right { right: 8px; top: 50%; transform: translateY(-50%); }
 
 .touch-knob {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 36px;
-  height: 36px;
-  border-radius: 3px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   background: #f2a93b;
   border: 2px solid #05070e;
   box-shadow: inset 0 2px 0 #ffe199;
   transform: translate(-50%, -50%);
+  pointer-events: none;
 }
+
 .touch-buttons {
   position: absolute;
-  bottom: 72px;
-  right: 16px;
+  bottom: max(56px, calc(env(safe-area-inset-bottom) + 48px));
+  right: max(14px, env(safe-area-inset-right));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
-  pointer-events: auto;
+  pointer-events: none;
   touch-action: none;
   transform: scale(var(--touch-scale));
   transform-origin: bottom right;
 }
+
+/* Left-handed swap (د-۵) */
+.touch-controls.left-handed .touch-stick.pixel-dpad {
+  left: auto;
+  right: max(14px, env(safe-area-inset-right));
+  transform-origin: bottom right;
+}
+.touch-controls.left-handed .touch-buttons {
+  right: auto;
+  left: max(14px, env(safe-area-inset-left));
+  align-items: flex-start;
+  transform-origin: bottom left;
+}
+
 .touch-btn-row {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
+  pointer-events: auto;
 }
+
 .touch-btn.pixel-tbtn {
-  min-width: 58px;
-  height: 44px;
+  min-width: 48px;
+  min-height: 44px;
   padding: 0 8px;
-  border-radius: 3px;
+  border-radius: 4px;
   background: rgba(19, 24, 41, 0.86);
   border: 2px solid #05070e;
   box-shadow: inset 0 0 0 2px #36456b, 0 3px 0 rgba(0, 0, 0, 0.65);
   color: #eef2fa;
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 10px;
-  letter-spacing: 0.6px;
+  font-size: 9px;
+  letter-spacing: 0.5px;
   touch-action: none;
   cursor: pointer;
-}
-.touch-btn.pixel-tbtn.fire {
-  min-width: 68px;
-  height: 54px;
-  background: rgba(186, 46, 46, 0.88);
-  box-shadow: inset 0 0 0 2px #ff8a8a, 0 3px 0 rgba(0, 0, 0, 0.7);
-  font-size: 12px;
 }
 .touch-btn.pixel-tbtn.reload {
   box-shadow: inset 0 0 0 2px var(--accent-gold), 0 3px 0 rgba(0, 0, 0, 0.65);
@@ -497,11 +694,52 @@ body {
   box-shadow: inset 0 0 0 2px var(--accent-cyan), 0 3px 0 rgba(0, 0, 0, 0.65);
   color: var(--accent-cyan);
 }
-.touch-btn.pixel-tbtn.small {
-  min-width: 50px;
-  height: 44px;
+.touch-btn.active {
+  border-color: #f7d87c;
+  background: rgba(242, 169, 59, 0.88);
+  color: #070a12;
 }
-.touch-btn.active { border-color: #f7d87c; background: rgba(242, 169, 59, 0.88); color: #070a12; }
+
+/* Right Aim & Fire Joystick (الف-۱) */
+.touch-aim-stick {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: rgba(140, 28, 28, 0.55);
+  border: 3px solid #05070e;
+  box-shadow: inset 0 0 0 2px #ff7878, 0 4px 0 rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch-aim-stick.firing {
+  background: rgba(210, 42, 42, 0.72);
+  box-shadow: inset 0 0 0 2px #ffd275, 0 0 12px rgba(255, 76, 76, 0.65);
+}
+.aim-label {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 8px;
+  color: rgba(255, 224, 224, 0.85);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.touch-aim-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #e64040;
+  border: 2px solid #05070e;
+  box-shadow: inset 0 2px 0 #ff9c9c;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
 
 /* HUD quick action buttons & In-Game Modals */
 .hud-info-actions {
@@ -509,14 +747,13 @@ body {
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  margin-top: 4px;
 }
 .mini-hud-btn {
   pointer-events: auto;
   background: #131829;
   color: var(--text-main);
   border: 1px solid #3a486e;
-  padding: 2px 6px;
+  padding: 4px 7px;
   font-family: "MC-Five", "Minecraftia", monospace;
   font-size: 10px;
   cursor: pointer;
@@ -525,31 +762,50 @@ body {
   border-color: var(--accent-gold);
   color: var(--accent-gold);
 }
+
 .ingame-modal {
   position: absolute;
   inset: 0;
-  background: rgba(5, 8, 16, 0.68);
+  background: rgba(5, 8, 16, 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 10px;
   pointer-events: auto;
   z-index: 30;
 }
-.pause-panel {
-  width: min(94vw, 440px);
+
+.pause-panel,
+.sb-panel {
+  width: min(95vw, 480px);
+  max-height: calc(var(--app-height, 100dvh) - 20px);
 }
+
+.modal-scroll-body,
+.menu-scroll-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  max-height: calc(var(--app-height, 100dvh) - 160px);
+}
+
+.sticky-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+
 .pause-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
 }
 .pause-tab {
-  padding: 6px 4px;
+  padding: 6px 2px;
   background: #0d111e;
   border: 2px solid #26314d;
   color: var(--text-muted);
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 10px;
+  font-size: 9px;
   cursor: pointer;
 }
 .pause-tab.active {
@@ -574,6 +830,7 @@ body {
   width: 100%;
   accent-color: var(--accent-gold);
 }
+
 .keybind-list {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -594,6 +851,70 @@ body {
 .keybind-btn strong { color: var(--accent-cyan); }
 .keybind-btn.listening { border-color: var(--accent-gold); color: var(--accent-gold); }
 
+/* Scoreboard & Round End tables */
+.sb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+.sb-table th {
+  text-align: left;
+  padding: 5px 4px;
+  border-bottom: 2px solid #2c3754;
+  color: var(--accent-cyan);
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 9px;
+}
+.sb-table td {
+  padding: 5px 4px;
+  border-bottom: 1px solid #1b2338;
+  color: var(--text-main);
+}
+.sb-me {
+  background: rgba(242, 169, 59, 0.18) !important;
+  color: var(--accent-gold) !important;
+  font-weight: bold;
+}
+
+.round-end-sub {
+  text-align: center;
+  font-size: 11px;
+  color: var(--accent-cyan);
+}
+.round-end-top3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.top3-card {
+  background: #090d18;
+  border: 2px solid #2c3754;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+.top3-card.rank-1 { border-color: var(--accent-gold); }
+.t3-medal { font-size: 16px; }
+.t3-name { font-size: 11px; font-weight: bold; color: var(--text-main); }
+.t3-score { font-size: 9px; color: var(--accent-gold); }
+.round-end-board {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+}
+.re-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 6px;
+  background: #0d111e;
+  border: 1px solid #222c46;
+}
+
+/* Inventory */
 .inv-summary {
   display: flex;
   justify-content: space-between;
@@ -610,14 +931,31 @@ body {
 }
 .inv-slot {
   background: #0d111e;
-  border: 1px solid #2c3754;
+  border: 2px solid #2c3754;
   padding: 6px;
   font-size: 9px;
   color: var(--text-main);
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
 }
 .inv-slot.empty { color: #525f80; }
+.inv-slot:hover, .inv-slot.active-slot {
+  border-color: var(--accent-gold);
+  background: #172038;
+}
+.inv-slot canvas {
+  width: 36px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+.inv-slot-label {
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 8px;
+  text-align: center;
+}
 .inv-ammo {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -634,10 +972,7 @@ body {
 }
 .inv-ammo strong { color: var(--accent-gold); }
 
-/* =========================================================
-   REMAKE UI SPRITES (assets/remake/ui/ui_icons_and_status.png)
-   128x48 sheet (8x3 grid, 16x16 cells)
-   ========================================================= */
+/* UI SPRITES */
 .ui-ico {
   display: inline-block;
   width: 16px;
@@ -650,114 +985,49 @@ body {
 }
 .ico-heart    { background-position:    0px    0px; }
 .ico-armor    { background-position:  -16px    0px; }
-.ico-food     { background-position:  -32px    0px; }
-.ico-thirst   { background-position:  -48px    0px; }
-.ico-stamina  { background-position:  -64px    0px; }
-.ico-target   { background-position:  -80px    0px; }
 .ico-ping     { background-position:  -96px    0px; }
 .ico-ammo     { background-position: -112px    0px; }
 .ico-skull    { background-position:  -64px  -16px; }
-.ico-rain     { background-position:  -80px  -16px; }
-.ico-medkit   { background-position:  -96px  -16px; }
 .ico-gear     { background-position:    0px  -32px; }
-.ico-audio    { background-position:  -16px  -32px; }
 .ico-screen   { background-position:  -32px  -32px; }
-.ico-gamepad  { background-position:  -48px  -32px; }
-.ico-keyboard { background-position:  -80px  -32px; }
-.ico-check    { background-position:  -96px  -32px; }
-.ico-close    { background-position: -112px  -32px; }
 
-/* Tactical HUD panels matching hud_bars_and_indicators.png */
 .tactical-hud-box {
-  background: rgba(19, 24, 41, 0.94);
+  background: rgba(19, 24, 41, 0.92);
   border: 2px solid #05070e;
-  box-shadow:
-    inset 0 0 0 2px #2c3754,
-    inset 0 0 0 3px #0e1322,
-    0 4px 0 rgba(0, 0, 0, 0.65);
-  padding: 6px 9px;
+  box-shadow: inset 0 0 0 2px #2c3754, 0 3px 0 rgba(0, 0, 0, 0.6);
+  padding: 5px 8px;
 }
 
 .hud-box-title {
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 10px;
+  font-size: 9px;
   letter-spacing: 1px;
   color: var(--accent-gold);
   border-bottom: 1px solid #2c3754;
-  padding-bottom: 3px;
-  margin-bottom: 5px;
-  text-shadow: 1px 1px 0 #000;
+  padding-bottom: 2px;
+  margin-bottom: 4px;
 }
 
 .bar-track.segmented {
   position: relative;
-  height: 11px;
+  height: 10px;
   background: #0d111e;
   border: 1px solid #2c3754;
-}
-.bar-track.segmented::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    90deg,
-    transparent 0px,
-    transparent 9px,
-    rgba(7, 10, 18, 0.55) 9px,
-    rgba(7, 10, 18, 0.55) 10px
-  );
 }
 
 .mini-hud-btn.ico-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 3px;
+  padding: 2px 4px;
 }
 
-.pause-tab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
-.weapon-ammo-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.hud-ammo-pips {
-  display: flex;
-  gap: 2px;
-  height: 8px;
-  margin-top: 2px;
-}
-.ammo-pip {
-  flex: 1;
-  background: #1a2238;
-  border: 1px solid #070a12;
-}
-.ammo-pip.filled {
-  background: linear-gradient(180deg, #ffe07d 0%, #e09626 100%);
-}
-
-.weapon-footer-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.hud-ping-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 9px;
-  color: var(--accent-green);
-}
+.weapon-ammo-row { display: flex; align-items: center; gap: 5px; }
+.hud-ammo-pips { display: flex; gap: 2px; height: 7px; margin-top: 2px; }
+.ammo-pip { flex: 1; background: #1a2238; border: 1px solid #070a12; }
+.ammo-pip.filled { background: linear-gradient(180deg, #ffe07d 0%, #e09626 100%); }
+.weapon-footer-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.hud-ping-row { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; color: var(--accent-green); }
 
 .bracket-box {
   background: #0b0f1b;
@@ -767,45 +1037,13 @@ body {
   flex-direction: column;
   gap: 4px;
 }
-.bracket-box.red {
-  border-color: #6b242c;
-}
+.bracket-box.red { border-color: #6b242c; }
 
-.inv-slot {
-  background: #0d111e;
-  border: 2px solid #2c3754;
-  padding: 6px;
-  font-size: 9px;
-  color: var(--text-main);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-}
-.inv-slot:hover {
-  border-color: var(--accent-gold);
-}
-.inv-slot.active-slot {
-  border-color: var(--accent-gold);
-  background: #172038;
-}
-.inv-slot canvas {
-  width: 36px;
-  height: 24px;
-  image-rendering: pixelated;
-}
-.inv-slot-label {
-  font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 8px;
-  text-align: center;
-}
-
-/* PvP Killfeed */
+/* Killfeed */
 .hud-killfeed {
   position: absolute;
-  top: 76px;
-  right: 12px;
+  top: 136px;
+  right: 10px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -813,7 +1051,6 @@ body {
   pointer-events: none;
   z-index: 12;
 }
-
 .killfeed-entry {
   background: rgba(14, 18, 24, 0.88);
   border: 1px solid #4d4033;
@@ -836,7 +1073,6 @@ body {
   to { opacity: 1; transform: translateX(0); }
 }
 
-/* Red damage vignette */
 .hit-vignette {
   position: absolute;
   inset: 0;
@@ -845,11 +1081,10 @@ body {
   z-index: 10;
 }
 
-/* Death & Respawn overlay */
 .death-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(12, 6, 8, 0.62);
+  background: rgba(12, 6, 8, 0.56);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -858,30 +1093,17 @@ body {
 }
 .death-card {
   min-width: 260px;
+  max-width: 92vw;
   text-align: center;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 22px;
 }
-.death-title {
-  font-size: 22px;
-  font-weight: bold;
-  letter-spacing: 2px;
-  color: #ff4d4d;
-  text-shadow: 2px 2px 0 #000;
-}
-.death-by {
-  font-size: 12px;
-  color: var(--text-main);
-}
-.death-timer {
-  font-size: 11px;
-  color: #f2c14e;
-}
+.death-by { font-size: 12px; color: var(--text-main); }
+.death-timer { font-size: 11px; color: #f2c14e; }
 .respawn-btn {
   margin-top: 4px;
-  padding: 6px 14px;
+  padding: 8px 16px;
   background: #2f5e36;
   color: #fff6df;
   border: 2px solid #0b0e12;
@@ -891,13 +1113,10 @@ body {
   font-size: 12px;
   cursor: pointer;
 }
-.respawn-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
+.respawn-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* =========================================================
-   MAIN MENU (Styled after 13_UI_HUD tactical pixel panels)
+   MAIN MENU — Scrollable & Sticky Footer safe for all phones (الف-۳)
    ========================================================= */
 .main-menu {
   position: absolute;
@@ -906,17 +1125,24 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: #070a12;
+  padding:
+    max(10px, env(safe-area-inset-top))
+    max(10px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
 }
 
 .menu-bg-layer {
-  position: absolute;
+  position: fixed;
   inset: -12px;
   background: url("../assets/remake/menu/menu_bg.jpg") center / cover no-repeat;
   image-rendering: pixelated;
   filter: brightness(0.76) contrast(1.06);
   animation: menuBgDrift 22s ease-in-out infinite alternate;
+  pointer-events: none;
 }
 
 @keyframes menuBgDrift {
@@ -925,7 +1151,7 @@ body {
 }
 
 .menu-rain-canvas {
-  position: absolute;
+  position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -935,7 +1161,7 @@ body {
 }
 
 .menu-vignette {
-  position: absolute;
+  position: fixed;
   inset: 0;
   background:
     radial-gradient(ellipse at center, rgba(7, 10, 18, 0.18) 25%, rgba(5, 8, 16, 0.82) 100%),
@@ -945,23 +1171,17 @@ body {
 }
 
 .menu-side-art {
-  position: absolute;
+  position: fixed;
   bottom: -6px;
-  height: min(74vh, 520px);
+  height: min(72vh, 500px);
   width: auto;
   image-rendering: pixelated;
   pointer-events: none;
   z-index: 4;
   filter: drop-shadow(0 0 18px rgba(79, 210, 255, 0.22)) drop-shadow(0 12px 20px rgba(0, 0, 0, 0.85));
-  animation: sideBreathe 4.2s ease-in-out infinite alternate;
 }
-.menu-side-art.left { left: max(10px, 2.5vw); }
-.menu-side-art.right { right: max(10px, 2.5vw); animation-delay: 0.9s; }
-
-@keyframes sideBreathe {
-  from { transform: translateY(0px); }
-  to { transform: translateY(-5px); }
-}
+.menu-side-art.left { left: max(10px, 2vw); }
+.menu-side-art.right { right: max(10px, 2vw); }
 
 .menu-center {
   position: relative;
@@ -969,59 +1189,53 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  width: min(92vw, 720px);
-  padding: 12px;
+  gap: 10px;
+  width: min(95vw, 720px);
+  max-height: 100%;
+  margin: auto;
 }
 
 .menu-logo {
-  width: min(76vw, 410px);
-  height: auto;
+  width: min(68vw, 360px);
+  max-height: 18vh;
+  object-fit: contain;
   image-rendering: pixelated;
-  filter: drop-shadow(0 6px 0 rgba(5, 8, 16, 0.9)) drop-shadow(0 0 22px rgba(79, 210, 255, 0.25));
+  flex-shrink: 0;
 }
 
-/* 13_UI_HUD style tactical panel */
 .tactical-panel {
-  width: min(92vw, 430px);
+  width: min(94vw, 440px);
+  max-height: calc(var(--app-height, 100dvh) - 24px);
   background: var(--panel-bg);
   border: 3px solid var(--panel-border-outer);
-  box-shadow:
-    inset 0 0 0 2px var(--panel-border-inner),
-    inset 0 0 0 3px #101524,
-    0 10px 28px rgba(0, 0, 0, 0.75);
+  box-shadow: inset 0 0 0 2px var(--panel-border-inner), 0 10px 28px rgba(0, 0, 0, 0.75);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
-
-.tactical-panel.wide {
-  width: min(94vw, 680px);
-}
+.tactical-panel.wide { width: min(95vw, 690px); }
 
 .tactical-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 7px 12px;
   background: #0d1222;
   border-bottom: 2px solid var(--accent-gold);
+  flex-shrink: 0;
 }
 .tactical-panel.accent-gold .tactical-header { border-bottom-color: var(--accent-gold); }
 .tactical-panel.accent-purple .tactical-header { border-bottom-color: var(--accent-purple); }
 .tactical-panel.accent-cyan .tactical-header { border-bottom-color: var(--accent-cyan); }
 
-.tactical-header-bar {
-  width: 4px;
-  height: 16px;
-  background: var(--accent-gold);
-}
+.tactical-header-bar { width: 4px; height: 14px; background: var(--accent-gold); }
 .tactical-panel.accent-purple .tactical-header-bar { background: var(--accent-purple); }
 .tactical-panel.accent-cyan .tactical-header-bar { background: var(--accent-cyan); }
 
 .tactical-title {
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 13px;
-  letter-spacing: 1.5px;
+  font-size: 12px;
+  letter-spacing: 1.2px;
   color: var(--accent-gold);
   text-shadow: 2px 2px 0 #000;
   flex: 1;
@@ -1029,100 +1243,77 @@ body {
 .tactical-panel.accent-cyan .tactical-title { color: var(--accent-cyan); }
 .tactical-panel.accent-purple .tactical-title { color: #d3b8ff; }
 
-.tactical-dots {
-  display: flex;
-  gap: 4px;
-}
-.tactical-dots i {
-  display: block;
-  width: 5px;
-  height: 5px;
-  background: var(--accent-gold);
-}
+.tactical-dots { display: flex; gap: 4px; }
+.tactical-dots i { display: block; width: 5px; height: 5px; background: var(--accent-gold); }
 .tactical-panel.accent-purple .tactical-dots i { background: var(--accent-purple); }
 .tactical-panel.accent-cyan .tactical-dots i { background: var(--accent-cyan); }
 
 .tactical-body {
-  padding: 14px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .tactical-row-btn {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  padding: 11px 12px;
+  min-height: 44px;
+  padding: 8px 12px;
   background: var(--panel-bg-deep);
   border: 2px solid #242f4a;
   box-shadow: inset 0 1px 0 #344469;
   color: var(--text-main);
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 13px;
-  letter-spacing: 1px;
+  font-size: 12px;
+  letter-spacing: 0.8px;
   cursor: pointer;
   text-align: left;
-  transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
 }
-
-.tactical-row-btn:hover {
-  background: #172038;
-  border-color: var(--accent-gold);
-  transform: translateX(2px);
-}
-
+.tactical-row-btn:hover { background: #172038; border-color: var(--accent-gold); }
 .tactical-row-btn.primary {
   border-color: #6b5324;
   background: linear-gradient(90deg, rgba(242, 169, 59, 0.16) 0%, #0d111e 48%);
 }
-.tactical-row-btn.primary:hover {
-  border-color: var(--accent-gold);
-  box-shadow: 0 0 14px rgba(242, 169, 59, 0.28), inset 0 1px 0 #ffd27d;
-}
 
-.row-pill {
-  width: 7px;
-  height: 20px;
-  border: 1px solid #05070e;
-}
+.row-pill { width: 6px; height: 18px; border: 1px solid #05070e; flex-shrink: 0; }
 .row-pill.gold { background: var(--accent-gold); }
 .row-pill.cyan { background: var(--accent-cyan); }
 .row-pill.purple { background: var(--accent-purple); }
-
-.row-text {
-  flex: 1;
-  text-shadow: 1px 1px 0 #000;
-}
-
-.row-chevron {
-  color: var(--text-muted);
-  font-size: 14px;
-}
-.tactical-row-btn:hover .row-chevron {
-  color: var(--accent-gold);
-}
+.row-text { flex: 1; text-shadow: 1px 1px 0 #000; }
+.row-chevron { color: var(--text-muted); font-size: 13px; }
 
 .menu-controls-box {
   background: #090d18;
   border: 1px solid #26314d;
-  padding: 8px 10px;
+  padding: 7px 10px;
   font-size: 10px;
-  line-height: 1.7;
+  line-height: 1.65;
   color: var(--text-muted);
 }
-.menu-controls-box strong {
+.menu-controls-box strong { color: var(--accent-cyan); }
+.menu-stats-box div { display: flex; justify-content: space-between; }
+.menu-stats-box strong { color: var(--accent-gold); }
+
+.ios-fs-hint {
+  background: rgba(79, 210, 255, 0.1);
+  border: 1px solid rgba(79, 210, 255, 0.4);
+  padding: 6px 8px;
+  font-size: 10px;
   color: var(--accent-cyan);
+  text-align: center;
 }
 
 .tactical-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 14px;
+  padding: 8px 12px;
   background: #0c101d;
   border-top: 2px solid #232d47;
+  flex-shrink: 0;
 }
 
 .menu-server-status {
@@ -1132,27 +1323,19 @@ body {
   font-size: 10px;
   color: var(--text-muted);
 }
-.status-dot {
-  width: 7px;
-  height: 7px;
-  display: inline-block;
-  border: 1px solid #000;
-}
+.status-dot { width: 7px; height: 7px; display: inline-block; border: 1px solid #000; }
 .status-dot.online { background: var(--accent-green); box-shadow: 0 0 6px var(--accent-green); }
 .status-dot.waking { background: var(--accent-gold); }
-
-.menu-ver {
-  font-size: 10px;
-  color: #6b7a9e;
-}
+.menu-ver { font-size: 10px; color: #6b7a9e; }
 
 .footer-action {
   background: transparent;
   border: 2px solid transparent;
-  padding: 5px 10px;
+  min-height: 36px;
+  padding: 5px 12px;
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 12px;
-  letter-spacing: 1px;
+  font-size: 11px;
+  letter-spacing: 0.8px;
   cursor: pointer;
   text-shadow: 1px 1px 0 #000;
 }
@@ -1165,29 +1348,19 @@ body {
   background: rgba(88, 224, 118, 0.22);
   border-color: var(--accent-green);
 }
-.footer-action.confirm:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-.footer-action.back {
-  color: var(--accent-red);
-}
-.footer-action.back:hover {
-  border-color: rgba(240, 84, 84, 0.45);
-  background: rgba(240, 84, 84, 0.12);
-}
+.footer-action.confirm:disabled { opacity: 0.35; cursor: not-allowed; }
+.footer-action.back { color: var(--accent-red); }
+.footer-action.back:hover { border-color: rgba(240, 84, 84, 0.45); background: rgba(240, 84, 84, 0.12); }
 
 /* Step 2: Name & Class */
 .menu-field-label {
   font-family: "MC-Five", "Minecraftia", monospace;
   font-size: 10px;
   color: var(--text-muted);
-  letter-spacing: 0.8px;
 }
-
 .menu-input {
   width: 100%;
-  padding: 9px 10px;
+  padding: 8px 10px;
   background: #090d18;
   border: 2px solid #2c3754;
   color: #ffffff;
@@ -1197,88 +1370,53 @@ body {
   user-select: text;
   -webkit-user-select: text;
 }
-.menu-input:focus {
-  border-color: var(--accent-purple);
-  box-shadow: 0 0 10px rgba(157, 107, 255, 0.28);
-}
-.menu-input.small {
-  margin-top: 6px;
-  padding: 6px 8px;
-  font-size: 10px;
-}
-.menu-input.shake {
-  animation: inputShake 0.28s ease;
-  border-color: var(--accent-red);
-}
+.menu-input:focus { border-color: var(--accent-purple); }
+.menu-input.small { margin-top: 6px; padding: 6px 8px; font-size: 10px; }
+.menu-input.shake { animation: inputShake 0.28s ease; border-color: var(--accent-red); }
 @keyframes inputShake {
   0%, 100% { transform: translateX(0); }
   25% { transform: translateX(-6px); }
   75% { transform: translateX(6px); }
 }
 
-.menu-field-msg {
-  font-size: 10px;
-  color: var(--text-muted);
-  min-height: 15px;
-}
+.menu-field-msg { font-size: 10px; color: var(--text-muted); min-height: 14px; }
 .menu-field-msg.error { color: var(--accent-red); }
 .menu-field-msg.valid { color: var(--accent-green); }
 
 .menu-class-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: 6px;
 }
-
 .menu-class-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 7px 4px;
+  gap: 3px;
+  padding: 6px 4px;
   background: #090d18;
   border: 2px solid #26314d;
   color: var(--text-muted);
   cursor: pointer;
   font-family: "MC-Five", "Minecraftia", monospace;
 }
-.menu-class-card:hover {
-  border-color: #5b6f9e;
-  color: var(--text-main);
-}
 .menu-class-card.selected {
   border-color: var(--accent-gold);
   background: #172038;
   color: var(--accent-gold);
-  box-shadow: 0 0 10px rgba(242, 169, 59, 0.25);
 }
-.menu-class-canvas {
-  width: 44px;
-  height: 44px;
-  image-rendering: pixelated;
-}
-.menu-class-name {
-  font-size: 9px;
-  letter-spacing: 0.6px;
-}
+.menu-class-canvas { width: 38px; height: 38px; image-rendering: pixelated; }
+.menu-class-name { font-size: 9px; }
 
-.menu-advanced {
-  font-size: 10px;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-.menu-advanced summary {
-  cursor: pointer;
-  color: #7d8eb3;
-}
+.menu-advanced { font-size: 10px; color: var(--text-muted); }
+.menu-advanced summary { cursor: pointer; color: #7d8eb3; }
 
 /* Step 3: 3-Map Selection */
 .menu-map-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
-
 .menu-map-card {
   display: flex;
   flex-direction: column;
@@ -1287,15 +1425,10 @@ body {
   cursor: pointer;
   text-align: left;
   overflow: hidden;
-  transition: transform 0.1s ease, border-color 0.12s ease;
-}
-.menu-map-card:hover {
-  border-color: var(--accent-cyan);
-  transform: translateY(-2px);
 }
 .menu-map-card.selected {
   border-color: var(--accent-gold);
-  box-shadow: 0 0 14px rgba(242, 169, 59, 0.35);
+  box-shadow: 0 0 12px rgba(242, 169, 59, 0.35);
 }
 
 .map-thumb-wrap {
@@ -1312,6 +1445,19 @@ body {
   image-rendering: pixelated;
   display: block;
 }
+.map-mode-badge {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  padding: 2px 5px;
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 8px;
+  font-weight: bold;
+  color: #070a12;
+  background: var(--accent-gold);
+}
+.map-mode-badge.coop { background: var(--accent-green); }
+
 .map-tag {
   position: absolute;
   bottom: 4px;
@@ -1321,7 +1467,7 @@ body {
   border: 1px solid #38496e;
   color: var(--accent-cyan);
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 8px;
+  font-size: 7px;
 }
 .map-selected-badge {
   display: none;
@@ -1346,47 +1492,23 @@ body {
   font-family: "MC-Five", "Minecraftia", monospace;
   font-size: 8px;
 }
-.map-online-badge.active {
-  color: var(--accent-green);
-  border-color: rgba(88, 224, 118, 0.55);
-}
-.menu-map-card.selected .map-selected-badge {
-  display: inline-block;
-}
+.map-online-badge.active { color: var(--accent-green); border-color: rgba(88, 224, 118, 0.55); }
+.map-online-badge.full { color: var(--accent-red); border-color: rgba(240, 84, 84, 0.6); }
+.menu-map-card.selected .map-selected-badge { display: inline-block; }
 
-.map-meta {
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.map-name {
-  font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 11px;
-  color: var(--text-main);
-  text-shadow: 1px 1px 0 #000;
-}
-.menu-map-card.selected .map-name {
-  color: var(--accent-gold);
-}
-.map-desc {
-  font-size: 9px;
-  line-height: 1.4;
-  color: var(--text-muted);
-}
+.map-meta { padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.map-name { font-family: "MC-Five", "Minecraftia", monospace; font-size: 10px; color: var(--text-main); }
+.menu-map-card.selected .map-name { color: var(--accent-gold); }
+.map-desc { font-size: 8px; line-height: 1.35; color: var(--text-muted); }
+.map-story-fa { font-size: 9px; color: #cbd5e1; margin-top: 2px; }
 
-.menu-deploy-status {
-  font-size: 10px;
-  text-align: center;
-  min-height: 15px;
-  color: var(--text-muted);
-}
+.menu-deploy-status { font-size: 10px; text-align: center; min-height: 14px; color: var(--text-muted); }
 .menu-deploy-status.connecting { color: var(--accent-cyan); }
 .menu-deploy-status.error { color: var(--accent-red); }
 
 .menu-offline-btn {
   align-self: center;
-  padding: 5px 12px;
+  padding: 6px 12px;
   background: #172038;
   border: 2px solid #4d5e87;
   color: var(--text-main);
@@ -1394,20 +1516,73 @@ body {
   font-size: 10px;
   cursor: pointer;
 }
-.menu-offline-btn:hover {
-  border-color: var(--accent-gold);
-  color: var(--accent-gold);
+
+/* =========================================================
+   RESPONSIVE BREAKPOINTS (320x568 -> 1920x1080, Portrait & Landscape)
+   ========================================================= */
+@media (max-width: 900px) {
+  .menu-side-art { display: none !important; }
+  .desktop-only { display: none !important; }
+
+  .hud-stats { min-width: 122px; padding: 4px 6px; gap: 3px; }
+  .bar-val { width: 34px; font-size: 9px; }
+  .bar-label { font-size: 9px; width: 14px; }
+  .ui-ico { width: 13px; height: 13px; background-size: 104px 39px; }
+  .ico-armor { background-position: -13px 0; }
+  .ico-ammo { background-position: -91px 0; }
+  .ico-screen { background-position: -26px -26px; }
+  .ico-gear { background-position: 0 -26px; }
+
+  #hud-minimap { width: 82px; height: 54px; }
+  .hud-killfeed { top: 96px; font-size: 9px; }
+  .hud-match-banner { font-size: 9px; padding: 3px 6px !important; }
+
+  /* Compact bottom hotbar <= 35% screen width + compact weapon panel (الف-۵) */
+  .hud-bottom {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    gap: 6px;
+  }
+  .hud-bottom-spacer { display: none; }
+  .hotbar { padding: 3px; gap: 3px; max-width: 44vw; }
+  .hotbar-slot { width: 32px; height: 32px; }
+  .hud-weapon { min-width: 112px; padding: 4px 6px; }
+  .weapon-icon-canvas { width: 28px; height: 14px; }
+  .weapon-name { font-size: 9px; }
+  .weapon-ammo { font-size: 11px; }
 }
 
-@media (max-width: 960px) {
-  .menu-side-art { opacity: 0.25; height: 55vh; }
+/* Short landscape phones (e.g. 844x390, 740x360, 667x375) (الف-۳) */
+@media (max-height: 460px) {
+  .menu-logo { width: 160px; max-height: 52px; }
+  .menu-center { gap: 4px; }
+  .tactical-body { padding: 8px; gap: 5px; }
+  .tactical-header { padding: 5px 10px; }
+  .tactical-footer { padding: 5px 10px; }
+  .tactical-row-btn { min-height: 36px; padding: 5px 10px; font-size: 11px; }
+  .menu-class-canvas { width: 28px; height: 28px; }
+  .menu-map-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .map-thumb-wrap { aspect-ratio: 2 / 1; max-height: 76px; }
+  .map-desc, .map-story-fa { display: none; }
+  .modal-scroll-body, .menu-scroll-body { max-height: calc(var(--app-height, 100dvh) - 120px); }
+
+  .touch-stick.pixel-dpad,
+  .touch-aim-stick { width: 92px; height: 92px; }
+  .touch-knob, .touch-aim-knob { width: 34px; height: 34px; }
+  .touch-stick.pixel-dpad { bottom: 48px; }
+  .touch-buttons { bottom: 44px; }
+  .touch-btn.pixel-tbtn { min-width: 44px; min-height: 38px; font-size: 8px; }
 }
-@media (max-width: 680px) {
-  .menu-side-art { display: none; }
+
+/* Narrow portrait phones (e.g. 390x844, 360x740, 320x568) (الف-۳, الف-۴) */
+@media (max-width: 520px) and (orientation: portrait) {
   .menu-map-grid { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 600px) {
-  .hotbar-slot { width: 30px; height: 30px; }
-  .hud-clock { font-size: 11px; }
+  .map-thumb-wrap { max-height: 110px; }
+  .hud-top { flex-wrap: wrap; }
+  .hud-center-top { order: 3; width: 100%; }
+  .hud-minimap-wrap { display: none; }
+  .touch-stick.pixel-dpad { bottom: 64px; width: 96px; height: 96px; }
+  .touch-buttons { bottom: 60px; }
+  .touch-aim-stick { width: 96px; height: 96px; }
+  .round-end-top3 { grid-template-columns: 1fr; }
 }

@@ -1,116 +1,6 @@
-import { TILE_SIZE } from './world/biomes.js?v=9';
+import { GAME_CONFIG } from './config.js?v=20';
 
-/**
- * Weapon definitions for The Long Rain (Phase 2 & 3).
- */
-export const WEAPONS = {
-  pistol: {
-    id: 'pistol',
-    name: '9mm Pistol',
-    shortName: 'PISTOL',
-    category: 'gun',
-    auto: false,
-    damage: 18,
-    fireRate: 0.24,
-    magSize: 12,
-    startReserve: 72,
-    reloadTime: 1.05,
-    bulletSpeed: 360,
-    spread: 0.04,
-    pellets: 1,
-    range: 250,
-    recoil: 2.2,
-    shake: 0.8,
-    muzzleRow: 0,
-    muzzleDist: 10,
-    ejectShell: true,
-    tracerColor: '#ffe799',
-    tracerWidth: 1.5,
-  },
-  shotgun: {
-    id: 'shotgun',
-    name: 'Pump Shotgun',
-    shortName: 'SHOTGUN',
-    category: 'gun',
-    auto: false,
-    damage: 13,
-    fireRate: 0.78,
-    magSize: 6,
-    startReserve: 30,
-    reloadTime: 1.75,
-    bulletSpeed: 310,
-    spread: 0.25,
-    pellets: 6,
-    range: 155,
-    recoil: 4.2,
-    shake: 2.6,
-    muzzleRow: 1,
-    muzzleDist: 12,
-    ejectShell: true,
-    tracerColor: '#ffbe6b',
-    tracerWidth: 1.5,
-  },
-  ak_rifle: {
-    id: 'ak_rifle',
-    name: 'AK-47 Rifle',
-    shortName: 'AK-47',
-    category: 'gun',
-    auto: true,
-    damage: 21,
-    fireRate: 0.115,
-    magSize: 30,
-    startReserve: 150,
-    reloadTime: 1.55,
-    bulletSpeed: 400,
-    spread: 0.075,
-    pellets: 1,
-    range: 300,
-    recoil: 2.5,
-    shake: 1.3,
-    muzzleRow: 1,
-    muzzleDist: 13,
-    ejectShell: true,
-    tracerColor: '#ffd275',
-    tracerWidth: 1.5,
-  },
-  sniper: {
-    id: 'sniper',
-    name: 'Sniper Rifle',
-    shortName: 'SNIPER',
-    category: 'gun',
-    auto: false,
-    damage: 68,
-    fireRate: 1.15,
-    magSize: 5,
-    startReserve: 25,
-    reloadTime: 2.05,
-    bulletSpeed: 580,
-    spread: 0.008,
-    pellets: 1,
-    range: 460,
-    recoil: 5.0,
-    shake: 3.4,
-    muzzleRow: 1,
-    muzzleDist: 14,
-    ejectShell: true,
-    piercing: true,
-    tracerColor: '#fff5c2',
-    tracerWidth: 2,
-  },
-  grenade: {
-    id: 'grenade',
-    name: 'Frag Grenade',
-    shortName: 'GRENADE',
-    category: 'throwable',
-    auto: false,
-    damage: 85,
-    blastRadius: 56,
-    fuseTime: 1.4,
-    fireRate: 0.8,
-    throwSpeed: 185,
-    shake: 5.5,
-  },
-};
+export const WEAPONS = GAME_CONFIG.weapons;
 
 export function isWeaponId(id) {
   return Boolean(id && WEAPONS[id]);
@@ -121,8 +11,13 @@ export function getWeaponDef(id) {
 }
 
 /**
- * Manages bullets, tracers, muzzle flashes, spinning brass shell casings,
- * animated impact bursts, and arcing/exploding frag grenades.
+ * Manages bullets, tracers, muzzle flashes, shell casings, impacts, and frag grenades.
+ * Supports:
+ * - Outer 32px map border bullet clipping (الف-۱۰)
+ * - Strict anti-PvP pass-through in Map 3 Co-op (ج-۵)
+ * - Zombie hits including Sniper piercing (ج-۴)
+ * - Shotgun distance falloff & 50% FFA grenade self-damage (د-۱)
+ * - Hit-marker callback for visual feedback (د-۲)
  */
 export class CombatManager {
   constructor() {
@@ -132,9 +27,29 @@ export class CombatManager {
     this.shells = [];
     this.impacts = [];
     this.explosions = [];
+    this.onHitMarker = null;
   }
 
-  fireWeapon(originX, originY, aimAngle, weaponId, ownerId = 'local', presetAngles = null, audio = null, listener = null) {
+  reset() {
+    this.bullets = [];
+    this.grenades = [];
+    this.muzzleFlashes = [];
+    this.shells = [];
+    this.impacts = [];
+    this.explosions = [];
+  }
+
+  fireWeapon(
+    originX,
+    originY,
+    aimAngle,
+    weaponId,
+    ownerId = 'local',
+    presetAngles = null,
+    audio = null,
+    listener = null,
+    spreadMult = 1.0
+  ) {
     const def = WEAPONS[weaponId];
     if (!def) return null;
 
@@ -155,7 +70,6 @@ export class CombatManager {
     const muzzleX = originX + Math.cos(aimAngle) * def.muzzleDist;
     const muzzleY = originY + Math.sin(aimAngle) * def.muzzleDist;
 
-    // Spawn muzzle flash
     this.muzzleFlashes.push({
       x: muzzleX,
       y: muzzleY,
@@ -166,7 +80,6 @@ export class CombatManager {
       maxLife: 0.065,
     });
 
-    // Spawn brass shell casing
     if (def.ejectShell) {
       const side = Math.cos(aimAngle) >= 0 ? -1 : 1;
       const ejectAng = aimAngle + side * (Math.PI * 0.55 + (Math.random() - 0.5) * 0.35);
@@ -180,16 +93,16 @@ export class CombatManager {
         vz: 42 + Math.random() * 22,
         frame: Math.random() * 8,
         spinRate: 18 + Math.random() * 14,
-        life: 2.6,
-        maxLife: 2.6,
+        life: 2.4,
+        maxLife: 2.4,
       });
     }
 
-    // Spawn pellets / bullets
     const firedAngles = [];
     const count = presetAngles ? presetAngles.length : def.pellets;
+    const effSpread = def.spread * spreadMult;
     for (let i = 0; i < count; i++) {
-      const ang = presetAngles ? presetAngles[i] : aimAngle + (Math.random() - 0.5) * def.spread;
+      const ang = presetAngles ? presetAngles[i] : aimAngle + (Math.random() - 0.5) * effSpread;
       firedAngles.push(ang);
       this.bullets.push({
         x: muzzleX,
@@ -202,6 +115,7 @@ export class CombatManager {
         dist: 0,
         maxDist: def.range,
         damage: def.damage,
+        falloffMin: def.falloffMin || 1,
         weaponId,
         ownerId,
         piercing: Boolean(def.piercing),
@@ -232,44 +146,27 @@ export class CombatManager {
   }
 
   spawnImpact(x, y, kind = 'bullet') {
-    this.impacts.push({
-      x,
-      y,
-      kind, // 'bullet', 'metal', 'wood', 'stone', 'blood'
-      age: 0,
-      duration: 0.22,
-    });
+    this.impacts.push({ x, y, kind, age: 0, duration: 0.22 });
   }
 
   spawnExplosion(x, y) {
-    this.explosions.push({
-      x,
-      y,
-      age: 0,
-      duration: 0.44,
-    });
+    this.explosions.push({ x, y, age: 0, duration: 0.44 });
   }
 
   _impactKindForObject(obj) {
     if (!obj) return 'bullet';
-    if (obj.type === 'tree' || obj.type === 'dead_tree' || obj.type === 'stump' || obj.type === 'driftwood' || obj.type === 'log_mossy') {
-      return 'wood';
-    }
-    if (obj.type === 'rock' || obj.type === 'boulder' || obj.type === 'building') {
-      return 'stone';
-    }
-    if (obj.type === 'prop' || obj.type === 'brazier') {
-      return 'metal';
-    }
+    if (obj.type === 'tree') return 'wood';
+    if (obj.type === 'building') return 'stone';
+    if (obj.type === 'prop') return 'metal';
     return 'bullet';
   }
 
   _findObjectHit(chunkManager, x, y) {
+    if (!chunkManager) return null;
     const objs = chunkManager.getVisibleObjects(x - 16, y - 16, 32, 32);
     for (const obj of objs) {
       const hb = obj.hitbox;
       if (!hb) continue;
-      // Extend vertical hit check slightly above footprint so bullets hit trunks/walls/crates naturally
       const topY = hb.y - (obj.type === 'building' ? 18 : 10);
       if (x >= hb.x && x <= hb.x + hb.w && y >= topY && y <= hb.y + hb.h) {
         return obj;
@@ -278,7 +175,19 @@ export class CombatManager {
     return null;
   }
 
-  update(dt, chunkManager, effects, camera, net = null, localPlayer = null, audio = null, loot = null) {
+  update(
+    dt,
+    chunkManager,
+    effects,
+    camera,
+    net = null,
+    localPlayer = null,
+    audio = null,
+    loot = null,
+    zombies = null,
+    coopMode = false,
+    quality = 'high'
+  ) {
     const remotePlayers = net ? net.remotePlayers : null;
 
     // 1. Update bullets
@@ -298,19 +207,56 @@ export class CombatManager {
         b.y += sy;
         b.dist += stepDist / subSteps;
 
-        // PvP: Local bullet vs living remote players
-        if (b.ownerId === 'local' && remotePlayers) {
+        // Outer 32px map border blocks bullets (الف-۱۰)
+        if (chunkManager && typeof chunkManager.isInsidePlayable === 'function' && !chunkManager.isInsidePlayable(b.x, b.y)) {
+          this.spawnImpact(b.x, b.y, 'stone');
+          remove = true;
+          break;
+        }
+
+        // Map 3 Co-op: Bullets hit zombies (including piercing sniper!)
+        if (coopMode && zombies && b.ownerId === 'local') {
+          const zHit = zombies.findHit(b.x, b.y, b.hitIds);
+          if (zHit) {
+            b.hitIds.add(zHit.id);
+            this.spawnImpact(b.x, b.y, 'blood');
+            if (audio) {
+              audio.play('hit_marker', 0.82, 0.03, 35);
+              audio.play('hit_flesh', 0.72, 0.05, 35);
+            }
+            if (this.onHitMarker) this.onHitMarker(false);
+            if (net && net.connected) {
+              net.sendZombieHit(zHit.id, b.weaponId);
+            } else {
+              let effDmg = b.damage;
+              if (b.falloffMin < 1) {
+                const ratio = Math.min(1, b.dist / b.maxDist);
+                effDmg = Math.round(b.damage * (1 - ratio * (1 - b.falloffMin)));
+              }
+              zombies.damageLocalZombie(zHit, effDmg, b.weaponId, localPlayer, effects, audio, loot);
+            }
+            if (!b.piercing) {
+              remove = true;
+              break;
+            }
+          }
+        }
+
+        // PvP (FFA only! In Map 3 Co-op, bullets pass harmlessly through teammates per ج-۵)
+        if (!coopMode && b.ownerId === 'local' && remotePlayers) {
           let hitPlayer = false;
           for (const rp of remotePlayers.values()) {
             if (!rp.alive || b.hitIds.has(rp.id)) continue;
             if (b.x >= rp.x - 9 && b.x <= rp.x + 9 && b.y >= rp.y - 21 && b.y <= rp.y + 2) {
               b.hitIds.add(rp.id);
               this.spawnImpact(b.x, b.y, 'blood');
+              rp.hitShakeTimer = 0.12;
               if (audio) {
                 audio.play('hit_marker', 0.85, 0.03, 35);
                 audio.play('hit_flesh', 0.78, 0.05, 35);
               }
-              if (net) net.sendPlayerHit(rp.id, b.weaponId, b.damage);
+              if (this.onHitMarker) this.onHitMarker(false);
+              if (net && net.connected) net.sendPlayerHit(rp.id, b.weaponId);
               hitPlayer = true;
               if (!b.piercing) {
                 remove = true;
@@ -318,12 +264,11 @@ export class CombatManager {
               }
             }
           }
-          if (remove) break;
-          if (hitPlayer && !b.piercing) break;
+          if (remove || (hitPlayer && !b.piercing)) break;
         }
 
-        // Visual feedback: Remote bullet vs local player
-        if (b.ownerId !== 'local' && localPlayer && localPlayer.alive && !b.hitIds.has('local')) {
+        // Visual feedback: Remote bullet vs local player (FFA only!)
+        if (!coopMode && b.ownerId !== 'local' && localPlayer && localPlayer.alive && !b.hitIds.has('local')) {
           if (b.x >= localPlayer.x - 9 && b.x <= localPlayer.x + 9 && b.y >= localPlayer.y - 21 && b.y <= localPlayer.y + 2) {
             b.hitIds.add('local');
             this.spawnImpact(b.x, b.y, 'blood');
@@ -334,7 +279,7 @@ export class CombatManager {
           }
         }
 
-        // Breakable loot crates / chests hit by bullets
+        // Breakable loot crates hit by bullets
         if (loot && b.ownerId === 'local') {
           const hitLoot = loot.damageContainerAt(b.x, b.y, b.damage, effects, audio, net);
           if (hitLoot && !b.hitIds.has(hitLoot.id)) {
@@ -350,6 +295,7 @@ export class CombatManager {
           }
         }
 
+        // Indestructible map cover
         const hitObj = this._findObjectHit(chunkManager, b.x, b.y);
         if (hitObj && !b.hitIds.has(hitObj.id)) {
           b.hitIds.add(hitObj.id);
@@ -359,26 +305,8 @@ export class CombatManager {
             const impSfx = kind === 'wood' ? 'impact_dirt' : 'impact_wall';
             audio.playAt(impSfx, b.x, b.y, localPlayer.x, localPlayer.y, 0.78, 380);
           }
-
-          if (!hitObj.indestructible) {
-            const prevType = hitObj.type;
-            const wasBerries = hitObj.hasBerries;
-            const changed = chunkManager.damageObject(hitObj, b.damage, effects);
-            if (net && b.ownerId === 'local') {
-              let netState = 'hit';
-              if (changed) {
-                if (prevType === 'bush' && wasBerries) netState = 'picked';
-                else if (prevType === 'tree') netState = 'stump';
-                else netState = 'destroyed';
-              }
-              net.sendObjectHit(hitObj.tx, hitObj.ty, b.damage, netState);
-            }
-          }
-
-          if (!b.piercing || hitObj.indestructible || hitObj.type === 'building' || hitObj.type === 'boulder') {
-            remove = true;
-            break;
-          }
+          remove = true;
+          break;
         }
       }
 
@@ -395,12 +323,12 @@ export class CombatManager {
 
       const nx = g.x + g.vx * dt;
       const ny = g.y + g.vy * dt;
-      if (chunkManager.isSolidAt(nx - 3, g.y - 3, 6, 6)) {
+      if (chunkManager && chunkManager.isSolidAt(nx - 3, g.y - 3, 6, 6)) {
         g.vx = -g.vx * 0.45;
       } else {
         g.x = nx;
       }
-      if (chunkManager.isSolidAt(g.x - 3, ny - 3, 6, 6)) {
+      if (chunkManager && chunkManager.isSolidAt(g.x - 3, ny - 3, 6, 6)) {
         g.vy = -g.vy * 0.45;
       } else {
         g.y = ny;
@@ -424,48 +352,36 @@ export class CombatManager {
       if (g.fuse <= 0) {
         this.spawnExplosion(g.x, g.y);
         if (audio && localPlayer) {
-          audio.playAt('explosion', g.x, g.y, localPlayer.x, localPlayer.y, 1.45, 600);
+          audio.playAt('explosion', g.x, g.y, localPlayer.x, localPlayer.y, 1.4, 600);
         }
         if (camera) camera.triggerShake(WEAPONS.grenade.shake, 0.25);
 
-        // Splash damage to nearby destructible objects
-        const nearby = chunkManager.getVisibleObjects(g.x - g.radius, g.y - g.radius, g.radius * 2, g.radius * 2);
-        for (const obj of nearby) {
-          if (obj.indestructible) continue;
-          const ox = obj.tx * TILE_SIZE + 8;
-          const oy = obj.ty * TILE_SIZE + 8;
-          const d = Math.hypot(ox - g.x, oy - g.y);
-          if (d <= g.radius) {
-            const falloff = 1 - (d / g.radius) * 0.5;
-            const dmg = Math.round(g.damage * falloff);
-            const prevType = obj.type;
-            const changed = chunkManager.damageObject(obj, dmg, effects);
-            if (net && g.ownerId === 'local') {
-              const netState = changed ? (prevType === 'tree' ? 'stump' : 'destroyed') : 'hit';
-              net.sendObjectHit(obj.tx, obj.ty, dmg, netState);
+        if (g.ownerId === 'local') {
+          if (net && net.connected) {
+            // Authoritative server grenade splash (handles FFA PvP, 50% self-dmg, Map 3 zombie-only splash, and crates)
+            net.sendGrenadeExplode(g.x, g.y);
+          } else {
+            // Offline grenade splash
+            if (loot) {
+              for (const c of loot.containers) {
+                if (!c.opened && Math.hypot(c.cx - g.x, c.cy - g.y) <= g.radius) {
+                  loot.openContainer(c, effects, audio, null, false);
+                }
+              }
             }
-          }
-        }
-        // Break nearby loot crates with grenade splash
-        if (loot && g.ownerId === 'local') {
-          for (const c of loot.containers) {
-            if (c.opened) continue;
-            if (Math.hypot(c.cx - g.x, c.cy - g.y) <= g.radius) {
-              loot.openContainer(c, effects, audio, net, true);
-            }
-          }
-        }
-
-        // Splash damage to living remote players (PvP)
-        if (g.ownerId === 'local' && remotePlayers) {
-          for (const rp of remotePlayers.values()) {
-            if (!rp.alive) continue;
-            const d = Math.hypot(rp.x - g.x, rp.y - 8 - g.y);
-            if (d <= g.radius) {
-              const falloff = 1 - (d / g.radius) * 0.5;
-              const dmg = Math.round(g.damage * falloff);
-              this.spawnImpact(rp.x, rp.y - 10, 'blood');
-              if (net) net.sendPlayerHit(rp.id, 'grenade', dmg);
+            if (coopMode && zombies) {
+              zombies.applyLocalGrenade(g.x, g.y, g.radius, g.damage, localPlayer, effects, audio, loot);
+            } else if (!coopMode && localPlayer && localPlayer.alive) {
+              const dSelf = Math.hypot(localPlayer.x - g.x, localPlayer.y - 8 - g.y);
+              if (dSelf <= g.radius) {
+                const falloff = 1 - (dSelf / g.radius) * 0.5;
+                const dmg = Math.round(g.damage * falloff * (WEAPONS.grenade.selfDamageMult || 0.5));
+                if (dmg > 0) {
+                  localPlayer.health = Math.max(1, localPlayer.health - dmg);
+                  localPlayer.hitFlashTimer = 0.2;
+                  if (effects) effects.spawnFloatingText(localPlayer.x, localPlayer.y - 24, `-${dmg}`, '#ff5c5c');
+                }
+              }
             }
           }
         }
@@ -474,14 +390,15 @@ export class CombatManager {
       }
     }
 
-    // 3. Update muzzle flashes
+    // 3. Muzzle flashes
     for (let i = this.muzzleFlashes.length - 1; i >= 0; i--) {
-      const m = this.muzzleFlashes[i];
-      m.life -= dt;
-      if (m.life <= 0) this.muzzleFlashes.splice(i, 1);
+      this.muzzleFlashes[i].life -= dt;
+      if (this.muzzleFlashes[i].life <= 0) this.muzzleFlashes.splice(i, 1);
     }
 
-    // 4. Update brass shell casings
+    // 4. Shell casings (trimmed on low quality)
+    const maxShells = quality === 'low' ? 10 : quality === 'medium' ? 28 : 60;
+    while (this.shells.length > maxShells) this.shells.shift();
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const s = this.shells[i];
       s.life -= dt;
@@ -510,23 +427,20 @@ export class CombatManager {
       }
     }
 
-    // 5. Update impacts
+    // 5. Impacts
     for (let i = this.impacts.length - 1; i >= 0; i--) {
-      const imp = this.impacts[i];
-      imp.age += dt;
-      if (imp.age >= imp.duration) this.impacts.splice(i, 1);
+      this.impacts[i].age += dt;
+      if (this.impacts[i].age >= this.impacts[i].duration) this.impacts.splice(i, 1);
     }
 
-    // 6. Update explosions
+    // 6. Explosions
     for (let i = this.explosions.length - 1; i >= 0; i--) {
-      const ex = this.explosions[i];
-      ex.age += dt;
-      if (ex.age >= ex.duration) this.explosions.splice(i, 1);
+      this.explosions[i].age += dt;
+      if (this.explosions[i].age >= this.explosions[i].duration) this.explosions.splice(i, 1);
     }
   }
 
   drawGroundLayer(ctx, sprites, camX, camY) {
-    // Brass shell casings on ground
     const casingFrames = sprites.vfx?.casings;
     for (const s of this.shells) {
       const alpha = Math.min(1, s.life / 0.5);
@@ -546,7 +460,6 @@ export class CombatManager {
   }
 
   drawCombatLayer(ctx, sprites, camX, camY) {
-    // 1. Bullets + glowing tracers
     const tracerFrames = sprites.vfx?.tracers;
     for (const b of this.bullets) {
       const sx = b.x - camX;
@@ -575,16 +488,13 @@ export class CombatManager {
       ctx.restore();
     }
 
-    // 2. Grenades in flight / blinking fuse
     const grenSprite = sprites.weapons?.grenade?.drop;
     for (const g of this.grenades) {
       const gx = Math.round(g.x - camX);
       const gy = Math.round(g.y - camY);
-      // Ground shadow
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.fillRect(gx - 3, gy + 1, 6, 2);
 
-      // Blinking danger ring near detonation
       const blinkFreq = g.fuse < 0.5 ? 24 : 10;
       if (Math.sin(g.fuse * blinkFreq) > 0) {
         ctx.save();
@@ -599,16 +509,14 @@ export class CombatManager {
       ctx.save();
       ctx.translate(gx, Math.round(gy - g.z));
       ctx.rotate(g.rot);
-      if (grenSprite) {
-        ctx.drawImage(grenSprite, -6, -6, 12, 12);
-      } else {
+      if (grenSprite) ctx.drawImage(grenSprite, -6, -6, 12, 12);
+      else {
         ctx.fillStyle = '#4e6b44';
         ctx.fillRect(-2, -2, 4, 4);
       }
       ctx.restore();
     }
 
-    // 3. Muzzle flashes
     const muzzleRows = sprites.vfx?.muzzle;
     for (const m of this.muzzleFlashes) {
       const frames = muzzleRows?.[m.row] || muzzleRows?.[0];
@@ -617,16 +525,14 @@ export class CombatManager {
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(m.angle);
-      if (frames && frames[m.frame]) {
-        ctx.drawImage(frames[m.frame], -8, -10, 20, 20);
-      } else {
+      if (frames && frames[m.frame]) ctx.drawImage(frames[m.frame], -8, -10, 20, 20);
+      else {
         ctx.fillStyle = '#fff1a8';
         ctx.fillRect(-2, -2, 6, 4);
       }
       ctx.restore();
     }
 
-    // 4. Impact bursts
     const impSets = sprites.vfx?.impacts;
     for (const imp of this.impacts) {
       const frames = impSets?.[imp.kind] || impSets?.bullet;
@@ -635,7 +541,6 @@ export class CombatManager {
       ctx.drawImage(frames[idx], Math.round(imp.x - camX - 8), Math.round(imp.y - camY - 8));
     }
 
-    // 5. Grenade explosions
     const expFrames = sprites.vfx?.explosion;
     for (const ex of this.explosions) {
       const sx = Math.round(ex.x - camX);
