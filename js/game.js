@@ -1,20 +1,22 @@
 ﻿import { GAME_CONFIG } from './config.js?v=20';
 import { createSpriteAtlas, getItemIcon } from './sprites.js?v=20';
-import { Camera } from './camera.js?v=20';
+import { Camera } from './camera.js?v=23';
 import { Input } from './input.js?v=20';
 import { BIOME, TILE_SIZE } from './world/biomes.js?v=20';
-import { Player } from './player.js?v=20';
-import { DayNightCycle } from './daynight.js?v=20';
-import { HUD } from './ui/hud.js?v=20';
-import { EffectsManager } from './effects.js?v=20';
-import { NetworkClient } from './net.js?v=20';
+import { Player } from './player.js?v=23';
+import { DayNightCycle } from './daynight.js?v=23';
+import { HUD } from './ui/hud.js?v=23';
+import { EffectsManager } from './effects.js?v=23';
+import { NetworkClient } from './net.js?v=23';
 import { TouchControls } from './touch.js?v=20';
-import { CombatManager, WEAPONS } from './weapons.js?v=20';
-import { MainMenu, saveCareerStats } from './ui/menu.js?v=20';
+import { CombatManager, WEAPONS } from './weapons.js?v=23';
+import { MainMenu, saveCareerStats } from './ui/menu.js?v=23';
+import { ChatManager } from './ui/chat.js?v=21';
 import { CustomMapManager } from './world/custom_map.js?v=20';
-import { AudioManager } from './audio.js?v=20';
-import { LootManager } from './loot.js?v=20';
-import { ZombieManager } from './zombies.js?v=20';
+import { AudioManager } from './audio.js?v=23';
+import { LootManager } from './loot.js?v=23';
+import { ZombieManager } from './zombies.js?v=23';
+import { JuiceManager } from './juice.js?v=23';
 
 const FIXED_DT = 1 / 60;
 const IS_LOCALHOST = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -28,7 +30,7 @@ function angleDiff(a, b) {
 }
 
 /**
- * Main game coordinator for The Long Rain v2.0.
+ * Main game coordinator for Rift Line v2.0.
  */
 export class Game {
   constructor(canvas, seed = 4042026, sprites = null) {
@@ -54,12 +56,17 @@ export class Game {
     this.audio = new AudioManager();
     this.net = new NetworkClient();
     this.touch = new TouchControls(this.input);
+    this.chat = new ChatManager(this);
 
     // Graphics quality & auto-downgrade if FPS < 45 for 4s (الف-۲۱)
     const isMobile = this.touch.isTouch || window.innerWidth <= 900;
     const savedQ = localStorage.getItem('tlr_quality');
     this.quality = QUALITY_LEVELS.includes(savedQ) ? savedQ : isMobile ? 'medium' : 'high';
     this._lowFpsAccum = 0;
+
+    this.juice = new JuiceManager(isMobile);
+    this.juice.setGraphicsQuality(this.quality);
+    this._bossAnnouncedWave = -1;
 
     // Visual combat feedback (د-۲)
     this._hitMarkerTimer = 0;
@@ -91,6 +98,32 @@ export class Game {
         this.hud.triggerMobileHitmarker();
       }
     };
+    this.combat.onImpact = (x, y, kind) => {
+      this.juice.onImpact(x, y, kind);
+    };
+
+    // Offline zombie wave/boss/kill hooks
+    this.zombies.onWaveStart = (wave) => {
+      this.juice.onWaveStart(this.camera);
+      const isBoss = wave.wave % GAME_CONFIG.zombies.bossEveryWaves === 0;
+      this.hud.showCenterBanner(
+        `WAVE ${wave.wave}`,
+        isBoss ? 'BOSS WAVE — Rain Warden incoming!' : `${wave.total} infected detected`,
+        1.9,
+        isBoss ? '#ff5c5c' : '#58e076',
+        'wave'
+      );
+      this.audio.play('deploy', 0.6, 0.02);
+    };
+    this.zombies.onBossSpawn = () => {
+      this.juice.onBossSpawn(this.camera);
+      this.hud.showCenterBanner('BOSS', 'RAIN WARDEN HAS ENTERED THE ARENA', 2.0, '#ff5c5c', 'boss');
+      this.audio.play('thunder', 0.42, 0.05, 500);
+    };
+    this.zombies.onZombieKill = (z) => {
+      this.juice.onEntityDeath(z.x, z.y, true);
+      this.juice.onKill(z.x, z.y, this.camera);
+    };
 
     this._bindUIEvents();
     this._bindNetworkEvents();
@@ -115,6 +148,7 @@ export class Game {
     if (!QUALITY_LEVELS.includes(q)) return;
     this.quality = q;
     localStorage.setItem('tlr_quality', q);
+    if (this.juice) this.juice.setGraphicsQuality(q);
     const lbl = document.getElementById('set-quality-text');
     if (lbl) lbl.textContent = `GRAPHICS QUALITY: ${q.toUpperCase()}`;
   }
@@ -123,6 +157,8 @@ export class Game {
     this.combat.reset();
     this.effects.reset();
     this.zombies.reset();
+    if (this.juice) this.juice.reset();
+    this._bossAnnouncedWave = -1;
     this.hud.clearKillfeed();
     this.hud.hideDeathScreen();
     this.hud.hideRoundEnd();
@@ -156,6 +192,9 @@ export class Game {
       // Show reconnect banner if disconnected mid-game (الف-۱۲)
       const inGame = this.menu && !this.menu.active;
       this.hud.setReconnectBanner(Boolean(inGame && !connected && reconnecting));
+      if (this.chat) {
+        this.chat.setConnectionStatus(connected, connecting || reconnecting);
+      }
 
       if (!netBtn) return;
       netBtn.classList.toggle('online', connected);
@@ -218,7 +257,10 @@ export class Game {
     };
 
     this.net.onRemoteShoot = (msg) => {
-      this.combat.fireWeapon(msg.x, msg.y, msg.angle, msg.weaponId, msg.id, msg.angles || null, this.audio, this.player);
+      const res = this.combat.fireWeapon(msg.x, msg.y, msg.angle, msg.weaponId, msg.id, msg.angles || null, this.audio, this.player);
+      if (res && res.type === 'bullets') {
+        this.juice.onShoot(msg.weaponId, res.muzzleX, res.muzzleY, msg.angle, null, false);
+      }
     };
 
     this.net.onPlayerDamaged = (msg) => {
@@ -279,7 +321,9 @@ export class Game {
         this.player.score = msg.killerScore ?? this.player.score;
         this.player.streak = msg.killerStreak ?? this.player.streak + 1;
         saveCareerStats({ bestFfaKills: this.player.kills, addKills: 1 });
-        this.effects.spawnFloatingText(this.player.x, this.player.y - 28, `ELIMINATED ${msg.victimName}!`, '#9be38d');
+        const victimRp = this.net.remotePlayers.get(msg.victimId);
+        this.juice.onKill(victimRp ? victimRp.x : this.player.x, victimRp ? victimRp.y : this.player.y, this.camera);
+        this.effects.spawnFloatingText(this.player.x, this.player.y - 28, `ELIMINATED ${msg.victimName}!`, '#9be38d', { isKill: true });
         if (msg.streakBonus > 0 || [3, 5, 7].includes(this.player.streak)) {
           this.audio.playStreak(this.player.streak);
           this.hud.showCenterBanner(`${this.player.streak}x KILLSTREAK!`, `+${msg.streakBonus || 50} BONUS POINTS`, 2.6, '#f2c14e');
@@ -295,6 +339,7 @@ export class Game {
         this.player.deaths = msg.victimDeaths ?? this.player.deaths + 1;
         this.player.streak = 0;
         this.player.cancelReload();
+        this.juice.onEntityDeath(this.player.x, this.player.y, false);
         // Server-synced wall-clock death timer (never pauses during Pause modal, الف-۱۳)
         this._respawnAtMs = Date.now() + (msg.respawnMs || 5000);
         this.hud.showDeathScreen(msg.killerName, msg.weaponId, this.activeMode === 'coop_zombies');
@@ -303,6 +348,7 @@ export class Game {
       } else {
         const rp = this.net.remotePlayers.get(msg.victimId);
         if (rp) {
+          this.juice.onEntityDeath(rp.x, rp.y, false);
           this.audio.playAt(Math.random() < 0.5 ? 'enemy_death_1' : 'enemy_death_2', rp.x, rp.y, this.player.x, this.player.y, 0.62, 420);
         }
       }
@@ -313,6 +359,7 @@ export class Game {
       if (p.id === this.net.localId) {
         this._respawnAtMs = 0;
         this.player.respawn(p.x, p.y, (p.shieldMs || 3000) / 1000);
+        this.juice.onRespawn();
         this.camera.centerOn(this.player.x, this.player.y);
         this.hud.hideDeathScreen();
         this.audio.play('respawn', 0.65, 0.02);
@@ -354,12 +401,14 @@ export class Game {
       this.zombies.applyServerWave(wave);
       if (wave.wave > 0) saveCareerStats({ bestZombieWave: wave.wave });
       if (wave.phase === 'active' && prevPhase !== 'active') {
+        this.juice.onWaveStart(this.camera);
         const isBoss = wave.wave % GAME_CONFIG.zombies.bossEveryWaves === 0;
         this.hud.showCenterBanner(
-          isBoss ? `WAVE ${wave.wave} — BOSS INCOMING!` : `WAVE ${wave.wave}`,
+          `WAVE ${wave.wave}`,
           isBoss ? 'The Rain Warden approaches!' : `${wave.total} infected detected`,
-          3.2,
-          isBoss ? '#ff5c5c' : '#58e076'
+          1.9,
+          isBoss ? '#ff5c5c' : '#58e076',
+          'wave'
         );
         this.audio.play('deploy', 0.6, 0.02);
       }
@@ -367,6 +416,12 @@ export class Game {
 
     this.net.onZombieState = (msg) => {
       this.zombies.applyServerState(msg.zombies, msg.projectiles, msg.wave);
+      if (msg.wave && msg.wave.boss && this._bossAnnouncedWave !== msg.wave.wave) {
+        this._bossAnnouncedWave = msg.wave.wave;
+        this.juice.onBossSpawn(this.camera);
+        this.hud.showCenterBanner('BOSS', 'RAIN WARDEN HAS ENTERED THE ARENA', 2.0, '#ff5c5c', 'boss');
+        this.audio.play('thunder', 0.42, 0.05, 500);
+      }
     };
 
     this.net.onZombieDamaged = (msg) => {
@@ -375,6 +430,7 @@ export class Game {
 
     this.net.onZombieKilled = (msg) => {
       this.zombies.applyServerKilled(msg, this.effects, this.audio, this.player);
+      this.juice.onEntityDeath(msg.x, msg.y, true);
       this.hud.addKillfeed(msg.killerName, msg.weaponId, msg.zName || 'Infected');
       if (msg.drop) this.loot.applyServerSpawn(msg.drop);
       if (msg.killerId === this.net.localId) {
@@ -382,6 +438,7 @@ export class Game {
         this.player.kills += 1;
         this.player.score += msg.scoreDelta || 25;
         saveCareerStats({ addKills: 1 });
+        this.juice.onKill(msg.x, msg.y, this.camera);
         this.audio.play('kill_confirm', 0.55, 0.03, 60);
       }
     };
@@ -413,6 +470,16 @@ export class Game {
         this.player.zombieKills = 0;
         this.camera.centerOn(this.player.x, this.player.y);
       }
+    };
+
+    this.net.onChatHistory = (history) => {
+      if (this.chat) this.chat.applyHistory(history);
+    };
+    this.net.onChatMessage = (msg) => {
+      if (this.chat) this.chat.receiveMessage(msg);
+    };
+    this.net.onChatError = (err) => {
+      if (this.chat) this.chat.handleServerError(err);
     };
 
     const respawnBtn = document.getElementById('respawn-btn');
@@ -515,6 +582,7 @@ export class Game {
       this.audio.play('back', 0.5, 0.02);
       this.setPause(false);
       this.setInventory(false);
+      if (this.chat) this.chat.close();
       this.net.disconnect();
       this.resetGameState();
       if (this.menu) this.menu.open();
@@ -527,7 +595,7 @@ export class Game {
         this.audio.play('click', 0.4, 0.03);
         const target = tab.dataset.ptab;
         pTabs.forEach((t) => t.classList.toggle('active', t === tab));
-        ['general', 'game', 'audio', 'controls', 'mobile'].forEach((id) => {
+        ['general', 'game', 'fx', 'audio', 'controls', 'mobile'].forEach((id) => {
           document.getElementById(`ptab-${id}`)?.classList.toggle('hidden', id !== target);
         });
         if (target === 'controls') this._renderKeybinds();
@@ -554,6 +622,33 @@ export class Game {
         this.hud.setMinimapEnabled(!this.hud.minimapEnabled);
         minimapText.textContent = `MINIMAP: ${this.hud.minimapEnabled ? 'ON' : 'OFF'}`;
         this.audio.play('click', 0.4, 0.03);
+      });
+    }
+
+    // FX tab controls (OFF / LOW / MEDIUM + category checkboxes, persisted in tlr_fx_v1)
+    const fxBtn = document.getElementById('set-fx-level-btn');
+    const fxText = document.getElementById('set-fx-level-text');
+    if (fxBtn && fxText) {
+      fxText.textContent = `EFFECTS: ${this.juice.level.toUpperCase()}`;
+      fxBtn.addEventListener('click', () => {
+        const next = this.juice.cycleLevel();
+        fxText.textContent = `EFFECTS: ${next.toUpperCase()}`;
+        this.audio.play('click', 0.4, 0.03);
+      });
+    }
+    const fxCheckMap = [
+      ['set-fx-screen', 'screen'],
+      ['set-fx-camera', 'camera'],
+      ['set-fx-ambient', 'ambient'],
+      ['set-fx-decals', 'decals'],
+    ];
+    for (const [elId, key] of fxCheckMap) {
+      const cb = document.getElementById(elId);
+      if (!cb) continue;
+      cb.checked = Boolean(this.juice.toggles[key]);
+      cb.addEventListener('change', () => {
+        this.juice.setToggle(key, cb.checked);
+        this.audio.play('click', 0.35, 0.03);
       });
     }
 
@@ -806,6 +901,7 @@ export class Game {
     this.pauseOpen = Boolean(open);
     if (this.pauseOpen) {
       this.setInventory(false);
+      if (this.chat) this.chat.close();
       this._renderGameInfoTab();
     } else {
       this.input.onKeyCapture = null;
@@ -824,6 +920,7 @@ export class Game {
     this.inventoryOpen = Boolean(open);
     if (this.inventoryOpen) {
       this.setPause(false);
+      if (this.chat) this.chat.close();
       this._renderInventory();
     }
     document.getElementById('inventory-modal')?.classList.toggle('hidden', !this.inventoryOpen);
@@ -842,6 +939,10 @@ export class Game {
   }
 
   _handleHotbarAndDebugInput() {
+    if (this.chat && this.chat.isOpen) {
+      this.input.consumeWheel();
+      return;
+    }
     const modalOpen = this.pauseOpen || this.inventoryOpen || this.touch.editMode;
 
     if (this.input.consumePress('pause')) {
@@ -883,7 +984,7 @@ export class Game {
         this.hud.toggleDebug();
       }
       if (this.hud.debugVisible) {
-        if (this.input.consumeCodePress('KeyT')) this.dayNight.advanceHours(2);
+        if (this.input.consumeCodePress('KeyY')) this.dayNight.advanceHours(2);
         if (this.input.consumeCodePress('KeyF')) this.player.flyMode = !this.player.flyMode;
         if (this.input.consumeCodePress('KeyC')) {
           const cls = this.player.cycleClass();
@@ -952,6 +1053,7 @@ export class Game {
 
     const sp = customMap.getRandomSpawn();
     this.player.respawn(sp.x, sp.y, GAME_CONFIG.ffa.spawnShieldSec);
+    this.juice.onRespawn();
     this.camera.centerOn(this.player.x, this.player.y);
 
     this.dayNight.time = customMap.config.startTime ?? 0.36;
@@ -968,6 +1070,7 @@ export class Game {
         : [];
     const sp = this.chunkManager ? this.chunkManager.getRandomSpawn(avoid) : { x: 128, y: 128 };
     this.player.respawn(sp.x, sp.y, GAME_CONFIG.ffa.spawnShieldSec);
+    this.juice.onRespawn();
     this.camera.centerOn(this.player.x, this.player.y);
     this.hud.hideDeathScreen();
     this.audio.play('respawn', 0.65, 0.02);
@@ -1004,7 +1107,7 @@ export class Game {
       this.player.aimAngleDirect(ang);
 
       if (this.input.virtualAim.firing && heldWeapon) {
-        const res = this.player.tryFire(this.combat, this.camera, this.effects, this.audio);
+        const res = this.player.tryFire(this.combat, this.camera, this.effects, this.audio, this.juice);
         if (res && this.net.connected) {
           this.net.sendShoot(heldWeapon.id, res.x, res.y, res.angle, res.angles || null);
         }
@@ -1017,7 +1120,7 @@ export class Game {
       this.player.aimAt(mouseWorld.x, mouseWorld.y);
       const wantFire = this.input.mouse.leftDown || this.input.isDown('action') || this.input.mouse.justPressedLeft;
       if (wantFire) {
-        const res = this.player.tryFire(this.combat, this.camera, this.effects, this.audio);
+        const res = this.player.tryFire(this.combat, this.camera, this.effects, this.audio, this.juice);
         if (res && this.net.connected) {
           this.net.sendShoot(heldWeapon.id, res.x, res.y, res.angle, res.angles || null);
         }
@@ -1089,7 +1192,8 @@ export class Game {
     this._handleHotbarAndDebugInput();
 
     // Update live Scoreboard visibility (Tab on desktop or SCORE button on mobile, ب-۱)
-    const showScoreboard = this.input.isDown('scoreboard') || this.scoreboardToggleMobile;
+    const chatOpen = Boolean(this.chat && this.chat.isOpen);
+    const showScoreboard = (!chatOpen && this.input.isDown('scoreboard')) || this.scoreboardToggleMobile;
     this.hud.setScoreboardVisible(
       showScoreboard,
       this.activeMode,
@@ -1139,8 +1243,12 @@ export class Game {
       this.dayNight.update(dt);
     }
 
-    this.player.update(dt, this.input, this.chunkManager);
-    this._handleInteraction();
+    if (chatOpen) {
+      this.player.moving = false;
+    } else {
+      this.player.update(dt, this.input, this.chunkManager);
+      this._handleInteraction();
+    }
 
     const isCoop = this.activeMode === 'coop_zombies';
     this.combat.update(
@@ -1193,6 +1301,7 @@ export class Game {
       if (this._stepTimer <= 0) {
         const b = this.chunkManager.getTileInfo().biome;
         this.audio.playFootstep(b, this.player.isSprinting);
+        this.juice.onFootstep(this.player.x, this.player.y, this.rainIntensity);
         this._stepTimer = this.player.isSprinting ? 0.23 : 0.34;
       }
     } else {
@@ -1221,6 +1330,13 @@ export class Game {
 
     this.net.update(dt, this.player, reviving);
     this.effects.update(dt);
+    this.juice.update(dt, {
+      player: this.player,
+      camera: this.camera,
+      mapId: this.activeMapId,
+      input: this.input,
+    });
+    this.camera.setLookAhead(this.juice.lookAheadX, this.juice.lookAheadY);
 
     if (this.player.alive || !isCoop) {
       this.camera.follow(this.player, dt);
@@ -1246,7 +1362,8 @@ export class Game {
         if (this._lightningCooldown <= 0) {
           this._lightningFlash = 0.25;
           this._lightningCooldown = 15 + Math.random() * 20;
-          this.audio.play('thunder', 0.45, 0.08, 1000);
+          const thunderDelayMs = 200 + Math.floor(Math.random() * 600);
+          setTimeout(() => this.audio.play('thunder', 0.45, 0.08, 1000), thunderDelayMs);
         }
       }
     } else {
@@ -1278,8 +1395,9 @@ export class Game {
     const camY = this.camera.snapY;
     const isCoop = this.activeMode === 'coop_zombies';
 
-    // 1. Ground layer
+    // 1. Ground layer + pooled decals & wet-ground ripples
     this.chunkManager.drawGround(ctx, camX, camY);
+    this.juice.drawGroundFX(ctx, camX, camY, vw, vh);
 
     // 2. Shell casings, zombie corpses, loot chests/drops
     this.combat.drawGroundLayer(ctx, this.sprites, camX, camY);
@@ -1305,16 +1423,18 @@ export class Game {
     this.combat.drawCombatLayer(ctx, this.sprites, camX, camY);
     if (isCoop) this.zombies.drawProjectiles(ctx, camX, camY);
     this.effects.drawParticles(ctx, camX, camY);
+    this.juice.drawWorldFX(ctx, camX, camY, vw, vh, this.activeMapId === 'map3' || this.dayNight.isNight());
     this.effects.drawFloatingTexts(ctx, camX, camY);
 
     // 5. Weather / Rain (reduced intensity on mobile & respects Graphics Quality, الف-۲۱)
     const isMobile = this.touch.isTouch || window.innerWidth <= 900;
     const qualityRainMult = this.quality === 'low' ? 0.25 : this.quality === 'medium' ? 0.6 : 1.0;
-    const effRain = this.rainIntensity * qualityRainMult * (isMobile ? 0.65 : 1.0);
+    const effRain = this.rainIntensity * qualityRainMult * (isMobile ? 0.45 : 1.0);
 
     if (effRain > 0.01) {
       const weatherSheet = this.sprites.weather;
-      if (weatherSheet && this.quality !== 'low') {
+      const allowSheetOverlay = this.quality === 'high' || (this.quality === 'medium' && !isMobile);
+      if (weatherSheet && allowSheetOverlay) {
         const frames = this.rainIntensity >= 0.8 ? weatherSheet.stormRain : weatherSheet.rain;
         const frame = frames[Math.floor(this.animTime * (this.rainIntensity >= 0.8 ? 14 : 9)) % frames.length];
         if (frame) {
@@ -1322,7 +1442,7 @@ export class Game {
           const offX = Math.floor((this.animTime * -28 * speedMult) % 32);
           const offY = Math.floor((this.animTime * 96 * speedMult) % 32);
           ctx.save();
-          ctx.globalAlpha = 0.12 + effRain * 0.22;
+          ctx.globalAlpha = (isMobile ? 0.08 : 0.12) + effRain * (isMobile ? 0.14 : 0.22);
           for (let y = offY - 32; y < vh + 32; y += 32) {
             for (let x = offX - 32; x < vw + 32; x += 32) {
               ctx.drawImage(frame, x, y);
@@ -1332,7 +1452,8 @@ export class Game {
         }
       }
 
-      const dropCount = Math.floor(this.rainDrops.length * effRain);
+      const maxDrops = isMobile ? Math.min(55, this.rainDrops.length) : this.rainDrops.length;
+      const dropCount = Math.floor(maxDrops * effRain);
       ctx.strokeStyle = `rgba(170, 212, 240, ${(0.12 + effRain * 0.2).toFixed(2)})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -1346,23 +1467,26 @@ export class Game {
       ctx.stroke();
     }
 
-    // Subtle fog overlay (High/Medium only)
+    // Subtle smooth fog overlay (High/Medium only; smoothed so 64x64 tiles never look blocky)
     const fogs = this.sprites.fogOverlays;
-    if (fogs && this.quality !== 'low') {
+    if (fogs && this.quality !== 'low' && !(isMobile && this.quality === 'medium')) {
       const curBiome = this.chunkManager.getTileInfo().biome;
-      const fogTile = curBiome === BIOME.INDUSTRIAL ? fogs.storm : fogs.light;
-      const fogAlpha = curBiome === BIOME.INDUSTRIAL ? 0.1 : 0.08;
+      const fogTile = curBiome === BIOME.INDUSTRIAL ? fogs.light : fogs.light;
+      const fogAlpha = curBiome === BIOME.INDUSTRIAL ? 0.055 : 0.065;
       if (fogTile) {
-        const fx = Math.floor((this.animTime * 6 - camX * 0.3) % 64);
-        const fy = Math.floor((this.animTime * 2 - camY * 0.3) % 64);
+        const tileSpan = 128;
+        const fx = Math.floor((this.animTime * 6 - camX * 0.3) % tileSpan);
+        const fy = Math.floor((this.animTime * 2 - camY * 0.3) % tileSpan);
         ctx.save();
+        ctx.imageSmoothingEnabled = true;
         ctx.globalAlpha = fogAlpha;
-        for (let y = fy - 64; y < vh + 64; y += 64) {
-          for (let x = fx - 64; x < vw + 64; x += 64) {
-            ctx.drawImage(fogTile, x, y);
+        for (let y = fy - tileSpan; y < vh + tileSpan; y += tileSpan) {
+          for (let x = fx - tileSpan; x < vw + tileSpan; x += tileSpan) {
+            ctx.drawImage(fogTile, x, y, tileSpan, tileSpan);
           }
         }
         ctx.restore();
+        ctx.imageSmoothingEnabled = false;
       }
     }
 
@@ -1377,13 +1501,21 @@ export class Game {
       this.chunkManager.getLights(),
       this.sprites,
       this.animTime,
-      this.quality
+      this.quality,
+      this.juice.getFlickerScale(),
+      this._lightningFlash
     );
 
     if (this._lightningFlash > 0.01) {
       ctx.fillStyle = `rgba(210, 232, 255, ${this._lightningFlash.toFixed(3)})`;
       ctx.fillRect(0, 0, vw, vh);
     }
+
+    // 6.5 Subtle post-processing pass (vignette, per-map color grade, bloom, grain, low-HP/death desat)
+    this.juice.postRender(ctx, vw, vh, this.activeMapId, {
+      player: this.player,
+      zombieCount: this.zombies.zombies.size,
+    });
 
     // 7. Directional damage indicator arcs (د-۲)
     this._drawDamageIndicators(ctx, vw, vh);

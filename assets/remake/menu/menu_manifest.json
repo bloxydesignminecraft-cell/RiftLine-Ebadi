@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "webp": false,
+  "files": [
+    "menu_bg.jpg",
+    "menu_logo.png",
+    "menu_side_left.png",
+    "menu_side_right.png"
+  ]
+}

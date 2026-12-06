@@ -1,4 +1,4 @@
-﻿import { Game } from './game.js?v=20';
+﻿import { Game } from './game.js?v=23';
 import { createSpriteAtlas, loadArtAtlas } from './sprites.js?v=20';
 
 window.addEventListener('DOMContentLoaded', async () => {

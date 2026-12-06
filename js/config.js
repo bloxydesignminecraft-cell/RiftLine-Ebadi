@@ -1,5 +1,5 @@
 /**
- * Shared client-side game configuration for The Long Rain.
+ * Shared client-side game configuration for Rift Line.
  * Mirrors server/config.json so weapon stats, scoring, round rules,
  * loot timers, and zombie waves can be tuned in one place.
  */

@@ -1,10 +1,10 @@
 import { PLAYER_CLASSES, getPlayerSprite } from './sprites.js?v=20';
-import { dir8ToVector } from './player.js?v=20';
+import { dir8ToVector } from './player.js?v=23';
 
 const PERSIAN_RE = /[\u0600-\u06FF]/;
 
 /**
- * Authoritative WebSocket multiplayer client for The Long Rain v2.0.
+ * Authoritative WebSocket multiplayer client for Rift Line v2.0.
  * Supports FFA rounds, Map 3 Co-op Zombies, server-authoritative loot,
  * downed/revive sync, reconnect status reporting, and Persian nameplates.
  */
@@ -61,6 +61,9 @@ export class NetworkClient {
     this.onPlayerRevived = null;
     this.onCoopGameOver = null;
     this.onCoopReset = null;
+    this.onChatHistory = null;
+    this.onChatMessage = null;
+    this.onChatError = null;
 
     window.addEventListener('pagehide', () => this.disconnect());
   }
@@ -307,6 +310,12 @@ export class NetworkClient {
     this._send({ type: 'loot_pickup', dropId });
   }
 
+  sendChat(text) {
+    if (!this.connected || typeof text !== 'string') return false;
+    this._send({ type: 'chat_send', text });
+    return true;
+  }
+
   _handleMessage(msg) {
     if (msg.type === 'pong') {
       if (msg.t) this.pingMs = Math.max(0, Date.now() - msg.t);
@@ -332,6 +341,9 @@ export class NetworkClient {
         if (p.id !== this.localId) this._upsertRemote(p);
       }
       if (Array.isArray(msg.deltas)) this.pendingDeltas.push(...msg.deltas);
+      if (Array.isArray(msg.chatHistory) && this.onChatHistory) {
+        this.onChatHistory(msg.chatHistory);
+      }
       if (this.onWelcome) this.onWelcome(msg);
       this._emitStatus();
     } else if (msg.type === 'player_sync') {
@@ -490,6 +502,10 @@ export class NetworkClient {
       if (this.onCoopReset) this.onCoopReset(msg);
     } else if (msg.type === 'obj_hit') {
       if (this.onObjectHit) this.onObjectHit(msg);
+    } else if (msg.type === 'chat_msg') {
+      if (msg.message && this.onChatMessage) this.onChatMessage(msg.message);
+    } else if (msg.type === 'chat_error') {
+      if (this.onChatError) this.onChatError(msg);
     }
   }
 

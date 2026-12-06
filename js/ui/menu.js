@@ -94,7 +94,9 @@ export class MainMenu {
     this.deployStatusEl = document.getElementById('menu-deploy-status');
     this.offlineFallbackBtn = document.getElementById('menu-offline-fallback');
 
-    this._loadSideArtIfDesktop();
+    this._webpChecked = false;
+    this._useMenuWebp = false;
+    this._initMenuImageFormats();
     this._checkFullscreenSupport();
     this._initClassPicker();
     this._initMapCards();
@@ -110,11 +112,62 @@ export class MainMenu {
     }
   }
 
+  // Detect WebP support via canvas + menu_manifest.json (zero 404s when WebP not yet built)
+  _supportsWebp() {
+    try {
+      const c = document.createElement('canvas');
+      if (!c || typeof c.toDataURL !== 'function') return false;
+      return c.toDataURL('image/webp').startsWith('data:image/webp');
+    } catch {
+      return false;
+    }
+  }
+
+  _resolveMenuImgUrl(url) {
+    if (!url || !this._useMenuWebp) return url;
+    return url.replace(/\.(png|jpe?g)$/i, '.webp');
+  }
+
+  async _initMenuImageFormats() {
+    if (this._supportsWebp()) {
+      try {
+        const res = await fetch('./assets/remake/menu/menu_manifest.json', { cache: 'no-cache' });
+        if (res && res.ok) {
+          const manifest = await res.json();
+          this._useMenuWebp = Boolean(manifest && manifest.webp === true);
+        }
+      } catch {
+        this._useMenuWebp = false;
+      }
+    }
+    this._webpChecked = true;
+
+    if (this._useMenuWebp) {
+      const bgEl = document.querySelector('.menu-bg-layer');
+      if (bgEl) {
+        bgEl.style.backgroundImage = 'url("./assets/remake/menu/menu_bg.webp")';
+      }
+      const logoEl = document.querySelector('.menu-logo');
+      if (logoEl && logoEl.getAttribute('src')) {
+        logoEl.src = this._resolveMenuImgUrl(logoEl.getAttribute('src'));
+      }
+    }
+    this._loadSideArtIfDesktop();
+  }
+
   // Only download heavy side art on wide desktop screens (الف-۱۹)
   _loadSideArtIfDesktop() {
     if (window.innerWidth <= 900) return;
     document.querySelectorAll('.menu-side-art[data-src]').forEach((img) => {
-      img.src = img.getAttribute('data-src');
+      const fallbackUrl = img.getAttribute('data-src');
+      const targetUrl = this._resolveMenuImgUrl(fallbackUrl);
+      if (targetUrl !== fallbackUrl) {
+        img.onerror = () => {
+          img.onerror = null;
+          img.src = fallbackUrl;
+        };
+      }
+      img.src = targetUrl;
     });
   }
 
@@ -537,7 +590,12 @@ export class MainMenu {
     this.active = true;
     this.setStep('home');
     this._renderCareerStats();
-    if (this.rootEl) this.rootEl.classList.remove('hidden');
+    if (this.rootEl) {
+      this.rootEl.classList.remove('hidden');
+      this.rootEl.classList.remove('ui-fade-in');
+      void this.rootEl.offsetWidth;
+      this.rootEl.classList.add('ui-fade-in');
+    }
     if (this.hudEl) this.hudEl.classList.add('hidden');
     // Restart menu rain animation every time menu opens (الف-۱۷)
     this._startMenuRain();
@@ -546,7 +604,12 @@ export class MainMenu {
   close() {
     this.active = false;
     if (this.rootEl) this.rootEl.classList.add('hidden');
-    if (this.hudEl) this.hudEl.classList.remove('hidden');
+    if (this.hudEl) {
+      this.hudEl.classList.remove('hidden');
+      this.hudEl.classList.remove('ui-fade-in');
+      void this.hudEl.offsetWidth;
+      this.hudEl.classList.add('ui-fade-in');
+    }
     if (this._countInterval) {
       clearInterval(this._countInterval);
       this._countInterval = null;

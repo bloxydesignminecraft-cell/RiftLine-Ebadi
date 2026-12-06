@@ -85,6 +85,7 @@ export class Input {
 
     this.onKeyCapture = null;
     this.onKeyCaptureCancel = null;
+    this.blocked = false;
 
     this._bindEvents();
     this.focusCanvas();
@@ -174,6 +175,7 @@ export class Input {
         cb(e.code);
         return;
       }
+      if (this.blocked) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (PREVENT_DEFAULT_CODES.has(e.code) || PREVENT_DEFAULT_CODES.has(e.key)) {
         e.preventDefault();
@@ -210,6 +212,7 @@ export class Input {
 
     // Prevent iOS Safari pinch zoom & double-tap zoom (الف-۷)
     const preventZoom = (e) => {
+      if (this.blocked) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       e.preventDefault();
     };

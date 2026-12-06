@@ -40,13 +40,26 @@ export class EffectsManager {
     }
   }
 
-  spawnFloatingText(x, y, text, color = '#f2e8cf') {
+  spawnFloatingText(x, y, text, color = '#f2e8cf', opts = null) {
+    const str = String(text);
+    const numMatch = str.match(/^-?(\d+)$/);
+    const numVal = numMatch ? Number(numMatch[1]) : 0;
+    const isHeavy = Boolean((opts && opts.heavy) || numVal >= 50);
+    const isKill = Boolean(opts && opts.isKill);
+    const finalColor = isHeavy && color === '#ffd275' ? '#fff3a8' : color;
+
+    // Hard cap of 12 simultaneous floating combat numbers
+    while (this.floatingTexts.length >= 12) {
+      this.floatingTexts.shift();
+    }
+
     this.floatingTexts.push({
       x,
       y,
-      vy: -18,
-      text: String(text),
-      color,
+      vy: isKill ? -22 : -18,
+      text: str,
+      color: finalColor,
+      scale: isKill ? 1.2 : isHeavy ? 1.14 : 1.0,
       life: 0.95,
       maxLife: 0.95,
     });
@@ -93,7 +106,9 @@ export class EffectsManager {
       const alpha = Math.min(1, ft.life / 0.35);
       ctx.globalAlpha = alpha;
       const isFa = PERSIAN_RE.test(ft.text);
-      ctx.font = isFa ? 'bold 8px "Vazirmatn", sans-serif' : 'bold 7px "Courier New", monospace';
+      const basePx = isFa ? 8 : 7;
+      const px = Math.round(basePx * (ft.scale || 1) * 10) / 10;
+      ctx.font = isFa ? `bold ${px}px "Vazirmatn", sans-serif` : `bold ${px}px "Courier New", monospace`;
       ctx.direction = isFa ? 'rtl' : 'ltr';
       const tx = Math.round(ft.x - camX);
       const ty = Math.round(ft.y - camY);

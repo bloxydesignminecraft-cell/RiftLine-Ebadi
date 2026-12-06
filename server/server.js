@@ -7,6 +7,20 @@ const { WebSocketServer } = require('ws');
 const CONFIG_PATH = path.resolve(__dirname, 'config.json');
 const CONFIG = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
 
+// Global safety net: log unexpected errors and keep the server alive
+process.on('uncaughtException', (err) => {
+  const msg = err && (err.code || err.message) ? `${err.code ? err.code + ': ' : ''}${err.message || ''}` : String(err);
+  console.error(`[Server] Uncaught exception (kept alive): ${msg}`);
+});
+
+process.on('unhandledRejection', (reason) => {
+  const msg =
+    reason && (reason.code || reason.message)
+      ? `${reason.code ? reason.code + ': ' : ''}${reason.message || ''}`
+      : String(reason);
+  console.error(`[Server] Unhandled rejection (kept alive): ${msg}`);
+});
+
 const PORT = Number(process.env.PORT) || 8081;
 const PUBLIC_ROOT = path.resolve(__dirname, '..');
 const MAPS_DIR = process.env.MAPS_DIR
@@ -148,10 +162,13 @@ function loadMapData(mapId) {
   const fullPath = path.resolve(MAPS_DIR, rel);
   let data = null;
   try {
-    data = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    const rawJson = fs.readFileSync(fullPath, 'utf8');
+    data = JSON.parse(rawJson);
   } catch (err) {
-    console.warn(`[Map] Could not read ${fullPath}: ${err.message}`);
-    data = { width_px: 768, height_px: 512, tile_size: 16, objects: [], spawn_zones: [] };
+    throw new Error(`Failed to load map "${mapId}" from ${fullPath}: ${err.message}`);
+  }
+  if (!data || typeof data !== 'object' || !Array.isArray(data.objects)) {
+    throw new Error(`Invalid map JSON structure for "${mapId}" at ${fullPath}`);
   }
 
   const tileSize = data.tile_size || 16;
@@ -263,9 +280,15 @@ function loadMapData(mapId) {
   return mapObj;
 }
 
-// Preload all 3 maps on startup
-for (const mId of Object.keys(MAP_FILES)) {
-  loadMapData(mId);
+// Preload and verify all 3 maps on startup — fail fast with clear message if missing
+try {
+  for (const mId of Object.keys(MAP_FILES)) {
+    loadMapData(mId);
+  }
+} catch (err) {
+  console.error(`[FATAL] نقشه‌ها پیدا نشد؛ MAPS_DIR رو بررسی کنید (MAPS_DIR=${MAPS_DIR})`);
+  console.error(`[FATAL] ${err.message}`);
+  process.exit(1);
 }
 
 // =============================================================================
@@ -594,8 +617,14 @@ function serializeWave(room, now = Date.now()) {
 }
 
 function sendSafe(ws, payload) {
-  if (ws && ws.readyState === 1 && ws.bufferedAmount < 65536) {
+  if (!ws || ws.readyState !== 1) return false;
+  if (ws.bufferedAmount >= 65536) return false;
+  try {
     ws.send(payload);
+    return true;
+  } catch (err) {
+    console.warn(`[WS] Send failed: ${err?.code || err?.message || err}`);
+    return false;
   }
 }
 
@@ -606,6 +635,96 @@ function broadcast(room, msg, excludeId = null) {
       sendSafe(p.ws, payload);
     }
   }
+}
+
+// =============================================================================
+// GLOBAL CROSS-MAP CHAT CHANNEL (Shared across map1, map2, map3)
+// =============================================================================
+const CHAT_MAX_LENGTH = (CONFIG.chat && Number(CONFIG.chat.maxMessageLength)) || 200;
+const CHAT_RATE_LIMIT_MS = (CONFIG.chat && Number(CONFIG.chat.rateLimitMs)) || 1000;
+const CHAT_HISTORY_LIMIT = (CONFIG.chat && Number(CONFIG.chat.historyLimit)) || 50;
+
+const CHAT_MAP_LABELS = {
+  map1: 'Outpost Alpha',
+  map2: 'Dark Zone',
+  map3: 'Industrial',
+};
+
+const CHAT_NAME_PALETTE = [
+  '#ff7b72',
+  '#ffa657',
+  '#f2c14e',
+  '#7ee787',
+  '#56d364',
+  '#4fd2ff',
+  '#79c0ff',
+  '#a5d6ff',
+  '#d2a8ff',
+  '#ff9bce',
+  '#5eead4',
+  '#fbbf24',
+  '#c084fc',
+  '#38bdf8',
+];
+
+const globalChatHistory = [];
+let nextChatMsgId = 1;
+const chatRateLimitByKey = new Map();
+const recentClients = new Map();
+
+function getPlayerChatColor(seedKey) {
+  const str = String(seedKey || 'survivor');
+  let hash = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return CHAT_NAME_PALETTE[(hash >>> 0) % CHAT_NAME_PALETTE.length];
+}
+
+function sanitizeChatText(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim();
+}
+
+function broadcastGlobal(msg) {
+  const payload = JSON.stringify(msg);
+  const sentSockets = new Set();
+  for (const room of rooms.values()) {
+    for (const p of room.players.values()) {
+      if (p.ws && !sentSockets.has(p.ws)) {
+        sentSockets.add(p.ws);
+        sendSafe(p.ws, payload);
+      }
+    }
+  }
+}
+
+function pushGlobalChatMessage(entry) {
+  const message = {
+    ...entry,
+    id: `m${nextChatMsgId++}`,
+    ts: Date.now(),
+  };
+  globalChatHistory.push(message);
+  while (globalChatHistory.length > CHAT_HISTORY_LIMIT) {
+    globalChatHistory.shift();
+  }
+  broadcastGlobal({ type: 'chat_msg', message });
+  return message;
+}
+
+function emitSystemChat(text, subtype = 'info', meta = {}) {
+  return pushGlobalChatMessage({
+    kind: 'system',
+    subtype,
+    text,
+    ...meta,
+  });
 }
 
 function syncLocalPlayerInventory(p) {
@@ -1377,7 +1496,14 @@ const server = http.createServer((req, res) => {
 
   const rawUrl = req.url || '/';
   const hasVersionQuery = /[?&]v=/.test(rawUrl);
-  const urlPath = decodeURIComponent(rawUrl.split('?')[0]);
+  let urlPath = '/';
+  try {
+    urlPath = decodeURIComponent(rawUrl.split('?')[0]);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
 
   if (urlPath === '/health' || urlPath === '/rooms') {
     const roomCounts = { map1: 0, map2: 0, map3: 0 };
@@ -1435,39 +1561,93 @@ const wss = new WebSocketServer({
   maxPayload: CONFIG.maxMessageBytes || 4096,
 });
 
+server.on('error', (err) => {
+  console.error(`[HTTP] Server error: ${err?.code || err?.message || err}`);
+});
+
+wss.on('error', (err) => {
+  console.error(`[WS] WebSocketServer error: ${err?.code || err?.message || err}`);
+});
+
+const MAX_CONSECUTIVE_INVALID_MSGS = 10;
+
 let nextPlayerId = 1;
 
 wss.on('connection', (ws, req) => {
   const ip =
-    (req.headers['x-forwarded-for'] && String(req.headers['x-forwarded-for']).split(',')[0].trim()) ||
-    req.socket.remoteAddress ||
+    (req && req.headers && req.headers['x-forwarded-for'] && String(req.headers['x-forwarded-for']).split(',')[0].trim()) ||
+    (req && req.socket && req.socket.remoteAddress) ||
     'unknown';
+
+  // CRITICAL: Attach socket error handler FIRST before any other logic so
+  // ws RangeError (e.g. Max payload size exceeded) never crashes the Node process.
+  ws.on('error', (err) => {
+    const codeStr = err && err.code ? err.code : '';
+    const msgStr = err && err.message ? err.message : String(err);
+    const isTooLarge =
+      codeStr === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH' || /max payload/i.test(msgStr);
+    console.warn(`[WS] Socket error (${ip}): ${codeStr || msgStr}`);
+    try {
+      if (ws.readyState === 0 || ws.readyState === 1) {
+        ws.close(isTooLarge ? 1009 : 1011, isTooLarge ? 'Message too big' : 'Socket error');
+      } else {
+        ws.terminate();
+      }
+    } catch {
+      try { ws.terminate(); } catch {}
+    }
+  });
+
   const currentIpCount = ipConnectionCounts.get(ip) || 0;
+  let ipCounted = false;
   if (currentIpCount >= CONFIG.maxConnectionsPerIp) {
-    ws.close(1008, 'Too many connections from this IP');
+    try { ws.close(1008, 'Too many connections from this IP'); } catch {}
     return;
   }
   ipConnectionCounts.set(ip, currentIpCount + 1);
+  ipCounted = true;
 
   const id = `p${nextPlayerId++}`;
   let currentRoom = null;
   let msgCount = 0;
   let msgWindowStart = Date.now();
+  let consecutiveInvalidMsgs = 0;
+  let rateLimitHits = 0;
+  let kicked = false;
   ws.isAlive = true;
+
+  const kickForAbuse = (reason) => {
+    if (kicked) return;
+    kicked = true;
+    console.warn(`[WS] Kicking ${id} (${ip}): ${reason}`);
+    sendSafe(ws, JSON.stringify({ type: 'error', code: 'kicked', message: reason }));
+    try {
+      if (ws.readyState <= 1) ws.close(1008, reason);
+      else ws.terminate();
+    } catch {
+      try { ws.terminate(); } catch {}
+    }
+  };
 
   ws.on('pong', () => {
     ws.isAlive = true;
   });
 
   ws.on('message', (raw) => {
+    if (kicked) return;
     const now = Date.now();
     // Rate limit per socket
     if (now - msgWindowStart >= 1000) {
       msgWindowStart = now;
       msgCount = 0;
+      rateLimitHits = 0;
     }
     msgCount += 1;
     if (msgCount > CONFIG.maxMessagesPerSec) {
+      rateLimitHits += 1;
+      if (rateLimitHits >= MAX_CONSECUTIVE_INVALID_MSGS * 4) {
+        kickForAbuse('Rate limit exceeded');
+      }
       return;
     }
 
@@ -1475,22 +1655,67 @@ wss.on('connection', (ws, req) => {
     try {
       msg = JSON.parse(raw.toString());
     } catch {
+      consecutiveInvalidMsgs += 1;
+      if (consecutiveInvalidMsgs >= MAX_CONSECUTIVE_INVALID_MSGS) {
+        kickForAbuse('Too many malformed JSON messages');
+      }
       return;
     }
-    if (!msg || typeof msg.type !== 'string') return;
+    if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') {
+      consecutiveInvalidMsgs += 1;
+      if (consecutiveInvalidMsgs >= MAX_CONSECUTIVE_INVALID_MSGS) {
+        kickForAbuse('Too many invalid messages');
+      }
+      return;
+    }
+    consecutiveInvalidMsgs = 0;
 
     if (msg.type === 'join') {
       const targetRoom = getRoom(msg.room);
       const clientId = msg.clientId ? String(msg.clientId).slice(0, 64) : null;
+      let previousMapId = null;
+      let isSameMapReconnect = false;
 
-      // Deduplicate existing clientId before checking capacity
+      // If this same socket was already in a room, handle seamless room switch
+      if (currentRoom && currentRoom.players.has(id)) {
+        const prevP = currentRoom.players.get(id);
+        if (currentRoom.id !== targetRoom.id) {
+          previousMapId = currentRoom.mapId;
+        } else {
+          isSameMapReconnect = true;
+        }
+        if (prevP) prevP._replaced = true;
+        currentRoom.players.delete(id);
+        broadcast(currentRoom, { type: 'player_leave', id }, id);
+      }
+
+      // Deduplicate existing clientId across ALL rooms before checking capacity
       if (clientId) {
-        for (const [oldId, oldP] of targetRoom.players.entries()) {
-          if (oldP.clientId === clientId) {
-            targetRoom.players.delete(oldId);
-            broadcast(targetRoom, { type: 'player_leave', id: oldId }, id);
-            try { oldP.ws.terminate(); } catch {}
+        for (const r of rooms.values()) {
+          for (const [oldId, oldP] of r.players.entries()) {
+            if (oldP.clientId === clientId) {
+              if (r.id !== targetRoom.id) {
+                previousMapId = r.mapId;
+              } else {
+                isSameMapReconnect = true;
+              }
+              oldP._replaced = true;
+              r.players.delete(oldId);
+              broadcast(r, { type: 'player_leave', id: oldId }, id);
+              if (oldP.ws !== ws) {
+                try { oldP.ws.terminate(); } catch {}
+              }
+            }
           }
+        }
+        if (!previousMapId && !isSameMapReconnect && recentClients.has(clientId)) {
+          const rec = recentClients.get(clientId);
+          if (now - rec.leftAt < 120000 && rec.mapId !== targetRoom.mapId) {
+            previousMapId = rec.mapId;
+          } else if (now - rec.leftAt < 20000 && rec.mapId === targetRoom.mapId) {
+            isSameMapReconnect = true;
+          }
+          recentClients.delete(clientId);
         }
       }
 
@@ -1504,11 +1729,13 @@ wss.on('connection', (ws, req) => {
       const sp = findBestSpawn(currentRoom, id);
       const validName = sanitizeName(msg.name, id);
       const validClass = ['ranger', 'scout', 'medic', 'stalker'].includes(msg.className) ? msg.className : 'ranger';
+      const chatColor = getPlayerChatColor(clientId || validName);
 
       const player = {
         id,
         clientId,
         name: validName,
+        chatColor,
         className: validClass,
         x: sp.x,
         y: sp.y,
@@ -1542,6 +1769,8 @@ wss.on('connection', (ws, req) => {
         respawnAt: 0,
         lastSeen: now,
         lastShotAt: 0,
+        lastChatAt: 0,
+        _replaced: false,
         pingMs: 0,
         ownedWeapons: new Set(['pistol']),
         grenades: 0,
@@ -1570,10 +1799,24 @@ wss.on('connection', (ws, req) => {
           round: serializeRound(currentRoom, now),
           wave: currentRoom.mode === 'coop_zombies' ? serializeWave(currentRoom, now) : null,
           scoreboard: getScoreboard(currentRoom),
+          chatHistory: globalChatHistory.slice(-CHAT_HISTORY_LIMIT),
         })
       );
       syncLocalPlayerInventory(player);
       broadcast(currentRoom, { type: 'player_join', player: serializePlayer(player, now) }, id);
+
+      const mapLabel = CHAT_MAP_LABELS[currentRoom.mapId] || currentRoom.mapId;
+      if (previousMapId && previousMapId !== currentRoom.mapId) {
+        emitSystemChat(`${validName} changed map to ${mapLabel}`, 'map_change', {
+          playerName: validName,
+          mapId: currentRoom.mapId,
+        });
+      } else if (!isSameMapReconnect) {
+        emitSystemChat(`${validName} joined the game (${mapLabel})`, 'join', {
+          playerName: validName,
+          mapId: currentRoom.mapId,
+        });
+      }
       return;
     }
 
@@ -1587,6 +1830,63 @@ wss.on('connection', (ws, req) => {
         p.pingMs = Math.max(0, Math.min(999, Math.round(Number(msg.pingMs))));
       }
       sendSafe(ws, JSON.stringify({ type: 'pong', t: msg.t }));
+      return;
+    }
+
+    if (msg.type === 'chat_send') {
+      if (ws.readyState !== 1) return;
+      const rateKey = p.clientId || p.id;
+      const lastAt = Math.max(p.lastChatAt || 0, chatRateLimitByKey.get(rateKey) || 0);
+      const elapsed = now - lastAt;
+      if (elapsed < CHAT_RATE_LIMIT_MS) {
+        sendSafe(
+          ws,
+          JSON.stringify({
+            type: 'chat_error',
+            code: 'rate_limit',
+            retryMs: Math.ceil(CHAT_RATE_LIMIT_MS - elapsed),
+            message: 'Slow down! Wait 1 second between messages.',
+          })
+        );
+        return;
+      }
+
+      if (typeof msg.text !== 'string') {
+        sendSafe(ws, JSON.stringify({ type: 'chat_error', code: 'invalid', message: 'Invalid message.' }));
+        return;
+      }
+
+      const cleaned = sanitizeChatText(msg.text);
+      if (cleaned.length === 0) {
+        sendSafe(ws, JSON.stringify({ type: 'chat_error', code: 'empty', message: 'Cannot send an empty message.' }));
+        return;
+      }
+
+      if (cleaned.length > CHAT_MAX_LENGTH) {
+        sendSafe(
+          ws,
+          JSON.stringify({
+            type: 'chat_error',
+            code: 'too_long',
+            maxLength: CHAT_MAX_LENGTH,
+            message: `Message too long (max ${CHAT_MAX_LENGTH} characters).`,
+          })
+        );
+        return;
+      }
+
+      p.lastChatAt = now;
+      chatRateLimitByKey.set(rateKey, now);
+
+      // Authoritative sender identity derived strictly from server player state
+      pushGlobalChatMessage({
+        kind: 'player',
+        senderId: p.id,
+        name: p.name,
+        color: p.chatColor,
+        mapId: currentRoom.mapId,
+        text: cleaned,
+      });
       return;
     }
 
@@ -1906,13 +2206,30 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', () => {
-    const cnt = (ipConnectionCounts.get(ip) || 1) - 1;
-    if (cnt <= 0) ipConnectionCounts.delete(ip);
-    else ipConnectionCounts.set(ip, cnt);
+    if (ipCounted) {
+      ipCounted = false;
+      const cnt = (ipConnectionCounts.get(ip) || 1) - 1;
+      if (cnt <= 0) ipConnectionCounts.delete(ip);
+      else ipConnectionCounts.set(ip, cnt);
+    }
 
     if (!currentRoom) return;
+    const leavingPlayer = currentRoom.players.get(id);
     currentRoom.players.delete(id);
     broadcast(currentRoom, { type: 'player_leave', id });
+    if (leavingPlayer && !leavingPlayer._replaced) {
+      if (leavingPlayer.clientId) {
+        recentClients.set(leavingPlayer.clientId, {
+          name: leavingPlayer.name,
+          mapId: currentRoom.mapId,
+          leftAt: Date.now(),
+        });
+      }
+      emitSystemChat(`${leavingPlayer.name} left the game`, 'leave', {
+        playerName: leavingPlayer.name,
+        mapId: currentRoom.mapId,
+      });
+    }
     if (currentRoom.mode === 'coop_zombies') {
       checkCoopGameOver(currentRoom);
     }
@@ -2018,12 +2335,31 @@ setInterval(() => {
       if (now - p.lastSeen > 12000 || p.ws.readyState > 1) {
         room.players.delete(pid);
         broadcast(room, { type: 'player_leave', id: pid });
+        if (!p._replaced) {
+          if (p.clientId) {
+            recentClients.set(p.clientId, {
+              name: p.name,
+              mapId: room.mapId,
+              leftAt: now,
+            });
+          }
+          emitSystemChat(`${p.name} left the game`, 'leave', {
+            playerName: p.name,
+            mapId: room.mapId,
+          });
+        }
         try { p.ws.terminate(); } catch {}
       }
     }
   }
+  for (const [k, ts] of chatRateLimitByKey.entries()) {
+    if (now - ts > 60000) chatRateLimitByKey.delete(k);
+  }
+  for (const [cid, rec] of recentClients.entries()) {
+    if (now - rec.leftAt > 300000) recentClients.delete(cid);
+  }
 }, 4000);
 
 server.listen(PORT, () => {
-  console.log(`The Long Rain v2.0 server listening on port ${PORT} (MAPS_DIR=${MAPS_DIR})`);
+  console.log(`Riftline v2.0 server listening on port ${PORT} (MAPS_DIR=${MAPS_DIR})`);
 });

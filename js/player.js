@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from './config.js?v=20';
 import { PLAYER_CLASSES, getPlayerSprite, normalizeDir } from './sprites.js?v=20';
-import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=20';
+import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=23';
 
 const MAX_STACK = 12;
 const SINGLE_STACK = new Set(['pistol', 'shotgun', 'ak_rifle', 'sniper']);
@@ -262,7 +262,7 @@ export class Player {
     this.cancelReload();
   }
 
-  tryFire(combat, camera, effects, audio = null) {
+  tryFire(combat, camera, effects, audio = null, juice = null) {
     if (!this.alive || this.downed) return null;
     const w = this.getHeldWeapon();
     if (!w || this.fireCooldown > 0 || this.reloading) return null;
@@ -299,7 +299,8 @@ export class Player {
     const pivot = this.getWeaponPivot();
     const spreadMult = this.isSprinting ? GAME_CONFIG.sprint.spreadMult : 1.0;
     const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local', null, audio, this, spreadMult);
-    if (camera) camera.triggerShake(w.shake, 0.08);
+    const handledByJuice = juice && res && juice.onShoot(w.id, res.muzzleX, res.muzzleY, this.aimAngle, camera, true);
+    if (camera && !handledByJuice) camera.triggerShake(w.shake, 0.08);
 
     if (st.mag === 0 && st.reserve > 0) {
       this.startReload(audio);

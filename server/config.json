@@ -8,6 +8,11 @@
   "spawnShieldMs": 3000,
   "playerBaseSpeed": 74,
   "sprintSpeedMult": 1.42,
+  "chat": {
+    "maxMessageLength": 200,
+    "rateLimitMs": 1000,
+    "historyLimit": 50
+  },
   "ffa": {
     "roundDurationSec": 300,
     "killLimit": 25,

@@ -28,6 +28,9 @@ export class ZombieManager {
     this._localBreakTimer = 0;
     this._localGameOverTimer = 0;
     this._animTimer = 0;
+    this.onWaveStart = null;
+    this.onBossSpawn = null;
+    this.onZombieKill = null;
   }
 
   reset() {
@@ -185,6 +188,7 @@ export class ZombieManager {
     this.waveState.total = this._localQueue.length;
     this.waveState.remaining = this._localQueue.length;
     this._localSpawnTimer = 0.2;
+    if (this.onWaveStart) this.onWaveStart(this.waveState);
   }
 
   _spawnOfflineZombie(zType, map, player) {
@@ -236,6 +240,9 @@ export class ZombieManager {
       hitFlash: 0,
       animPhase: Math.random() * 6,
     });
+    if (zType === 'boss' && this.onBossSpawn) {
+      this.onBossSpawn();
+    }
   }
 
   damageLocalZombie(z, rawDmg, weaponId, player, effects, audio, loot) {
@@ -246,9 +253,10 @@ export class ZombieManager {
     z.hp = Math.max(0, z.hp - dmg);
     z.hitFlash = 0.14;
     z.hitShake = 0.12;
-    if (effects) effects.spawnFloatingText(z.x, z.y - 20, `-${dmg}`, '#ffd275');
+    const isKill = z.hp <= 0;
+    if (effects) effects.spawnFloatingText(z.x, z.y - 20, `-${dmg}`, '#ffd275', { isKill });
 
-    if (z.hp <= 0) {
+    if (isKill) {
       this.deathGhosts.push({
         x: z.x,
         y: z.y,
@@ -259,6 +267,7 @@ export class ZombieManager {
         maxLife: 0.75,
       });
       this.zombies.delete(z.id);
+      if (this.onZombieKill) this.onZombieKill(z, dmg);
       if (player) {
         player.zombieKills += 1;
         player.kills += 1;

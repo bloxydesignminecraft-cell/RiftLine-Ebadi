@@ -28,6 +28,7 @@ export class CombatManager {
     this.impacts = [];
     this.explosions = [];
     this.onHitMarker = null;
+    this.onImpact = null;
   }
 
   reset() {
@@ -147,6 +148,7 @@ export class CombatManager {
 
   spawnImpact(x, y, kind = 'bullet') {
     this.impacts.push({ x, y, kind, age: 0, duration: 0.22 });
+    if (this.onImpact) this.onImpact(x, y, kind);
   }
 
   spawnExplosion(x, y) {

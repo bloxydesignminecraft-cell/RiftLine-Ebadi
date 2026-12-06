@@ -7,12 +7,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#070a12" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <title>The Long Rain — Tactical Survival</title>
-  <link rel="stylesheet" href="./css/style.css?v=20" />
+  <title>Riftline — Tactical Survival</title>
+  <link rel="stylesheet" href="./css/style.css?v=23" />
 </head>
 <body>
   <div id="game-container">
-    <canvas id="game-canvas" tabindex="0" aria-label="The Long Rain game canvas"></canvas>
+    <canvas id="game-canvas" tabindex="0" aria-label="Riftline game canvas"></canvas>
 
     <!-- Main Menu Overlay (3-step flow: Home -> Mandatory Name -> 3-Map Select) -->
     <div id="main-menu" class="main-menu">
@@ -25,7 +25,7 @@
       <img class="menu-side-art right" data-src="./assets/remake/menu/menu_side_right.png" alt="Stalker Sniper" />
 
       <div class="menu-center">
-        <img class="menu-logo" src="./assets/remake/menu/menu_logo.png" alt="The Long Rain" />
+        <img class="menu-logo" src="./assets/remake/menu/menu_logo.png" alt="Riftline" />
 
         <!-- STEP 1: HOME -->
         <div id="menu-step-home" class="tactical-panel accent-gold">
@@ -50,7 +50,7 @@
             <div id="menu-controls-box" class="menu-controls-box hidden">
               <div><strong>WASD</strong> Move &nbsp;•&nbsp; <strong>MOUSE</strong> 360° Aim &nbsp;•&nbsp; <strong>LMB</strong> Fire</div>
               <div><strong>1–9</strong> Weapons &nbsp;•&nbsp; <strong>R</strong> Reload &nbsp;•&nbsp; <strong>SHIFT</strong> Sprint &nbsp;•&nbsp; <strong>E</strong> Open/Revive</div>
-              <div><strong>TAB</strong> Scoreboard &nbsp;•&nbsp; <strong>I</strong> Inventory &nbsp;•&nbsp; <strong>ESC / P</strong> Pause</div>
+              <div><strong>TAB</strong> Scoreboard &nbsp;•&nbsp; <strong>I</strong> Inventory &nbsp;•&nbsp; <strong>T</strong> Chat &nbsp;•&nbsp; <strong>ESC / P</strong> Pause</div>
               <div class="fa-font" style="margin-top:4px;color:#cbd5e1;">موبایل: جوی‌استیک چپ حرکت، جوی‌استیک راست نشونه‌گیری و شلیک.</div>
             </div>
 
@@ -92,7 +92,7 @@
 
             <details class="menu-advanced">
               <summary>Server Endpoint</summary>
-              <input id="menu-server-input" class="menu-input small" type="text" placeholder="wss://mini-survival-ws.onrender.com" />
+              <input id="menu-server-input" class="menu-input small" type="text" placeholder="wss://riftline-ebadi.ir" />
             </details>
           </div>
           <div class="tactical-footer sticky-footer">
@@ -135,7 +135,7 @@
           <div class="bar-row">
             <span class="ui-ico ico-heart" aria-hidden="true"></span>
             <span class="bar-label hp">HP</span>
-            <div class="bar-track segmented"><div id="hud-hp-fill" class="bar-fill hp" style="width:100%"></div></div>
+            <div class="bar-track segmented"><div id="hud-hp-trail" class="bar-fill hp-trail"></div><div id="hud-hp-fill" class="bar-fill hp" style="width:100%"></div></div>
             <span id="hud-hp-text" class="bar-val">100/100</span>
           </div>
           <div class="bar-row">
@@ -168,6 +168,12 @@
             <div id="hud-biome" class="hud-biome desktop-only">Outpost Alpha</div>
             <div class="hud-info-actions">
               <button id="net-btn" type="button" class="net-btn">● Offline</button>
+              <button id="hud-chat-btn" type="button" class="mini-hud-btn chat-toggle-btn" title="Global Chat (T)" aria-label="Toggle Global Chat" aria-expanded="false">
+                <svg class="chat-btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span id="chat-unread-badge" class="chat-unread-badge hidden"></span>
+              </button>
               <button id="hud-score-btn" type="button" class="mini-hud-btn" title="Scoreboard (Tab)">SCORE</button>
               <button id="hud-bag-btn" type="button" class="mini-hud-btn" title="Inventory (I)">BAG</button>
               <button id="hud-fs-btn" type="button" class="mini-hud-btn ico-btn" title="Fullscreen"><span class="ui-ico ico-screen"></span></button>
@@ -197,7 +203,7 @@
         <div class="net-title">Online Multiplayer</div>
         <label>Name <input id="net-name" type="text" maxlength="16" /></label>
         <label>Room <input id="net-room" type="text" maxlength="24" value="map1" /></label>
-        <label>Server <input id="net-url" type="text" placeholder="wss://mini-survival-ws.onrender.com" /></label>
+        <label>Server <input id="net-url" type="text" placeholder="wss://riftline-ebadi.ir" /></label>
         <div class="net-actions">
           <button id="net-connect" type="button">Connect</button>
           <button id="net-close" type="button">Close</button>
@@ -206,6 +212,47 @@
 
       <div id="hud-killfeed" class="hud-killfeed" aria-live="polite"></div>
       <div id="hit-vignette" class="hit-vignette hidden"></div>
+
+      <!-- Global Cross-Map Chat Panel (T / Top HUD Chat Button) -->
+      <div id="chat-panel" class="chat-panel hidden" role="dialog" aria-label="Global Chat">
+        <div class="chat-header">
+          <div class="chat-header-left">
+            <span id="chat-status-dot" class="chat-status-dot" aria-hidden="true"></span>
+            <span class="chat-title">GLOBAL CHAT</span>
+          </div>
+          <div class="chat-header-actions">
+            <button id="chat-resize-btn" type="button" class="chat-hdr-btn" title="Expand size" aria-label="Resize chat">▴</button>
+            <button id="chat-close-btn" type="button" class="chat-hdr-btn close" title="Close (ESC)" aria-label="Close chat">✕</button>
+          </div>
+        </div>
+        <div class="chat-body-wrap">
+          <div id="chat-messages" class="chat-messages" role="log" aria-live="polite">
+            <div id="chat-empty-hint" class="chat-empty-hint">Global chat across all 3 sectors. Press Enter to send.</div>
+          </div>
+          <button id="chat-jump-btn" type="button" class="chat-jump-btn hidden">↓ New messages</button>
+        </div>
+        <div id="chat-feedback" class="chat-feedback hidden" role="status"></div>
+        <form id="chat-form" class="chat-form" autocomplete="off">
+          <input
+            id="chat-input"
+            class="chat-input"
+            type="text"
+            maxlength="200"
+            autocomplete="off"
+            spellcheck="false"
+            enterkeyhint="send"
+            dir="auto"
+            placeholder="Message... / پیام بنویسید..."
+            aria-label="Chat message"
+          />
+          <button id="chat-send-btn" type="submit" class="chat-send-btn" title="Send (Enter)" aria-label="Send message">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </form>
+      </div>
 
       <!-- Live Scoreboard Modal (Tab on Desktop, SCORE button on Mobile) -->
       <div id="scoreboard-modal" class="ingame-modal scoreboard-modal hidden">
@@ -282,6 +329,7 @@
             <div class="pause-tabs">
               <button type="button" class="pause-tab active" data-ptab="general">MENU</button>
               <button type="button" class="pause-tab" data-ptab="game">GAME</button>
+              <button type="button" class="pause-tab" data-ptab="fx">FX</button>
               <button type="button" class="pause-tab" data-ptab="audio">AUDIO</button>
               <button type="button" class="pause-tab" data-ptab="controls">KEYS</button>
               <button type="button" class="pause-tab" data-ptab="mobile">MOBILE</button>
@@ -307,6 +355,16 @@
               <button id="set-minimap-btn" type="button" class="tactical-row-btn">
                 <span class="row-pill cyan"></span><span id="set-minimap-text" class="row-text">MINIMAP: ON</span>
               </button>
+            </div>
+
+            <div id="ptab-fx" class="pause-section hidden">
+              <button id="set-fx-level-btn" type="button" class="tactical-row-btn">
+                <span class="row-pill gold"></span><span id="set-fx-level-text" class="row-text">EFFECTS: MEDIUM</span>
+              </button>
+              <label class="fx-check-row"><input id="set-fx-screen" type="checkbox" checked /><span>Screen Effects (Vignette, Grade, Bloom, Grain)</span></label>
+              <label class="fx-check-row"><input id="set-fx-camera" type="checkbox" checked /><span>Camera Effects (Recoil, Shake, Look-Ahead)</span></label>
+              <label class="fx-check-row"><input id="set-fx-ambient" type="checkbox" checked /><span>Ambient Particles (Leaves, Dust, Embers)</span></label>
+              <label class="fx-check-row"><input id="set-fx-decals" type="checkbox" checked /><span>Decals (Bullet Marks &amp; Blood Spots)</span></label>
             </div>
 
             <div id="ptab-audio" class="pause-section hidden">
@@ -440,6 +498,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=20"></script>
+  <script type="module" src="./js/main.js?v=23"></script>
 </body>
 </html>

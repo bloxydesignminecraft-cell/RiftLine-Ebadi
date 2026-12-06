@@ -1,7 +1,7 @@
 import { getItemIcon } from '../sprites.js?v=20';
 import { STRINGS } from '../strings.js?v=20';
 import { TILE_SIZE } from '../world/biomes.js?v=20';
-import { WEAPONS } from '../weapons.js?v=20';
+import { WEAPONS } from '../weapons.js?v=23';
 
 const PERSIAN_RE = /[\u0600-\u06FF]/;
 const IS_LOCALHOST = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -19,6 +19,7 @@ export class HUD {
   constructor(sprites = null) {
     this.sprites = sprites;
     this.hpFillEl = document.getElementById('hud-hp-fill');
+    this.hpTrailEl = document.getElementById('hud-hp-trail');
     this.hpTextEl = document.getElementById('hud-hp-text');
     this.arFillEl = document.getElementById('hud-ar-fill');
     this.arTextEl = document.getElementById('hud-ar-text');
@@ -81,6 +82,8 @@ export class HUD {
     this.fps = 60;
     this._lastBiome = null;
     this._lastWeaponIconId = null;
+    this._lastSelectedSlot = -1;
+    this._lastHpPct = 100;
     this._slotCache = new Array(9).fill('');
 
     this._initHotbar();
@@ -141,14 +144,20 @@ export class HUD {
     }
   }
 
-  showCenterBanner(title, subtitle = '', duration = 3.5, accent = '#f2c14e') {
+  showCenterBanner(title, subtitle = '', duration = 3.5, accent = '#f2c14e', variant = '') {
     if (!this.centerBannerEl) return;
     const isFa = PERSIAN_RE.test(title) || PERSIAN_RE.test(subtitle);
     this.centerBannerEl.classList.toggle('rtl-fa', isFa);
+    this.centerBannerEl.classList.toggle('wave-banner', variant === 'wave');
+    this.centerBannerEl.classList.toggle('boss-banner', variant === 'boss');
     this.centerBannerEl.innerHTML = `<div class="cb-title" style="color:${accent}"></div>${subtitle ? '<div class="cb-sub"></div>' : ''}`;
     this.centerBannerEl.querySelector('.cb-title').textContent = title;
     if (subtitle) this.centerBannerEl.querySelector('.cb-sub').textContent = subtitle;
     this.centerBannerEl.classList.remove('hidden');
+    // Restart lightweight CSS entrance animation
+    this.centerBannerEl.classList.remove('cb-enter');
+    void this.centerBannerEl.offsetWidth;
+    this.centerBannerEl.classList.add('cb-enter');
     this._centerBannerTimer = duration;
   }
 
@@ -174,12 +183,19 @@ export class HUD {
   _updateHotbarSlots(player, isCompactMobile = false) {
     if (!this.hotbarEl) return;
     const slots = this.hotbarEl.children;
+    const slotChanged = player.selectedSlot !== this._lastSelectedSlot;
+    if (slotChanged) this._lastSelectedSlot = player.selectedSlot;
     let shownCount = 0;
     for (let i = 0; i < slots.length; i++) {
       const btn = slots[i];
       const item = player.hotbar[i];
       const isSelected = i === player.selectedSlot;
       btn.classList.toggle('selected', isSelected);
+      if (slotChanged && isSelected) {
+        btn.classList.remove('slot-pop');
+        void btn.offsetWidth;
+        btn.classList.add('slot-pop');
+      }
 
       // On mobile, show only filled slots (up to 5) so hotbar stays compact <= 35% width (الف-۵)
       if (isCompactMobile) {
@@ -565,10 +581,20 @@ export class HUD {
       this.hitVignetteEl.classList.toggle('hidden', player.hitFlashTimer <= 0);
     }
 
-    // HP, Armor, Stamina bars
+    // HP, Armor, Stamina bars (GPU transform trail for HP damage drain)
     if (this.hpFillEl && this.hpTextEl) {
       const pct = Math.max(0, Math.min(100, (player.health / player.maxHealth) * 100));
       this.hpFillEl.style.width = `${pct}%`;
+      if (this.hpTrailEl) {
+        if (pct > this._lastHpPct) {
+          this.hpTrailEl.style.transition = 'none';
+          this.hpTrailEl.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
+        } else if (pct < this._lastHpPct) {
+          this.hpTrailEl.style.transition = '';
+          this.hpTrailEl.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
+        }
+      }
+      this._lastHpPct = pct;
       this.hpTextEl.textContent = `${Math.ceil(player.health)}/${player.maxHealth}`;
     }
     if (this.arFillEl && this.arTextEl) {

@@ -23,6 +23,14 @@ export class Camera {
     this.shakeDuration = 0;
     this.shakeIntensity = 0;
 
+    this.recoilX = 0;
+    this.recoilY = 0;
+    this.recoilTime = 0;
+    this.recoilDuration = 0;
+    this.visualHoldTimer = 0;
+    this.lookAheadX = 0;
+    this.lookAheadY = 0;
+
     this.resize();
   }
 
@@ -57,15 +65,24 @@ export class Camera {
   }
 
   follow(target, dt) {
-    const targetX = target.x - this.viewWidth / 2;
-    const targetY = target.y - this.viewHeight / 2;
+    const targetX = target.x + this.lookAheadX - this.viewWidth / 2;
+    const targetY = target.y + this.lookAheadY - this.viewHeight / 2;
     const lerp = 1 - Math.exp(-12 * dt);
     this.x += (targetX - this.x) * lerp;
     this.y += (targetY - this.y) * lerp;
     this.clamp();
 
+    if (this.visualHoldTimer > 0) {
+      this.visualHoldTimer = Math.max(0, this.visualHoldTimer - dt);
+      return;
+    }
+
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - dt);
+      if (this.shakeTime <= 0) this.shakeIntensity = 0;
+    }
+    if (this.recoilTime > 0) {
+      this.recoilTime = Math.max(0, this.recoilTime - dt);
     }
   }
 
@@ -73,6 +90,22 @@ export class Camera {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
     this.shakeDuration = duration;
     this.shakeTime = duration;
+  }
+
+  triggerRecoil(rx, ry, duration = 0.065) {
+    this.recoilX = rx;
+    this.recoilY = ry;
+    this.recoilDuration = duration;
+    this.recoilTime = duration;
+  }
+
+  triggerVisualHold(duration = 0.04) {
+    this.visualHoldTimer = Math.max(this.visualHoldTimer, Math.min(0.05, duration));
+  }
+
+  setLookAhead(lx, ly) {
+    this.lookAheadX = lx;
+    this.lookAheadY = ly;
   }
 
   pan(dx, dy) {
@@ -120,11 +153,21 @@ export class Camera {
     return Math.round((Math.random() * 2 - 1) * mag);
   }
 
+  get _recoilOffsetX() {
+    if (this.recoilTime <= 0 || this.recoilDuration <= 0) return 0;
+    return Math.round(this.recoilX * (this.recoilTime / this.recoilDuration));
+  }
+
+  get _recoilOffsetY() {
+    if (this.recoilTime <= 0 || this.recoilDuration <= 0) return 0;
+    return Math.round(this.recoilY * (this.recoilTime / this.recoilDuration));
+  }
+
   get snapX() {
-    return Math.round(this.x) + this._shakeOffsetX;
+    return Math.round(this.x) + this._shakeOffsetX + this._recoilOffsetX;
   }
 
   get snapY() {
-    return Math.round(this.y) + this._shakeOffsetY;
+    return Math.round(this.y) + this._shakeOffsetY + this._recoilOffsetY;
   }
 }

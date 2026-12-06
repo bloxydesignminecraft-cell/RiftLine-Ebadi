@@ -332,7 +332,19 @@ body {
 
 .bar-fill {
   height: 100%;
+  position: relative;
+  z-index: 2;
   transition: width 0.08s linear;
+}
+.bar-fill.hp-trail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: 1;
+  background: rgba(255, 224, 178, 0.72);
+  transform: scaleX(1);
+  transform-origin: left center;
+  transition: transform 0.4s ease-out 0.3s;
 }
 .bar-fill.hp {
   background: linear-gradient(180deg, #e84c4c 0%, #b52424 100%);
@@ -796,7 +808,7 @@ body {
 
 .pause-tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 4px;
 }
 .pause-tab {
@@ -1451,10 +1463,13 @@ body {
   right: 4px;
   padding: 2px 5px;
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 8px;
+  font-size: 7.5px;
+  line-height: 1.1;
   font-weight: bold;
+  white-space: nowrap;
   color: #070a12;
   background: var(--accent-gold);
+  z-index: 2;
 }
 .map-mode-badge.coop { background: var(--accent-green); }
 
@@ -1462,12 +1477,15 @@ body {
   position: absolute;
   bottom: 4px;
   left: 4px;
-  padding: 2px 5px;
+  padding: 2px 4px;
   background: rgba(7, 10, 18, 0.88);
   border: 1px solid #38496e;
   color: var(--accent-cyan);
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 7px;
+  font-size: 6.5px;
+  line-height: 1.1;
+  white-space: nowrap;
+  z-index: 1;
 }
 .map-selected-badge {
   display: none;
@@ -1478,8 +1496,11 @@ body {
   background: var(--accent-gold);
   color: #070a12;
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 8px;
+  font-size: 7.5px;
+  line-height: 1.1;
   font-weight: bold;
+  white-space: nowrap;
+  z-index: 2;
 }
 .map-online-badge {
   position: absolute;
@@ -1490,7 +1511,10 @@ body {
   border: 1px solid #38496e;
   color: var(--text-muted);
   font-family: "MC-Five", "Minecraftia", monospace;
-  font-size: 8px;
+  font-size: 7.5px;
+  line-height: 1.1;
+  white-space: nowrap;
+  z-index: 2;
 }
 .map-online-badge.active { color: var(--accent-green); border-color: rgba(88, 224, 118, 0.55); }
 .map-online-badge.full { color: var(--accent-red); border-color: rgba(240, 84, 84, 0.6); }
@@ -1552,8 +1576,20 @@ body {
   .weapon-ammo { font-size: 11px; }
 }
 
+/* Prevent map card badge overlap on small phones & narrow 3-column grids (<=760px) */
+@media (max-width: 760px) {
+  .map-tag { display: none; }
+  .map-mode-badge,
+  .map-online-badge,
+  .map-selected-badge {
+    font-size: 6.5px;
+    padding: 1px 4px;
+  }
+}
+
 /* Short landscape phones (e.g. 844x390, 740x360, 667x375) (الف-۳) */
 @media (max-height: 460px) {
+  .map-tag { display: none; }
   .menu-logo { width: 160px; max-height: 52px; }
   .menu-center { gap: 4px; }
   .tactical-body { padding: 8px; gap: 5px; }
@@ -1585,4 +1621,495 @@ body {
   .touch-buttons { bottom: 60px; }
   .touch-aim-stick { width: 96px; height: 96px; }
   .round-end-top3 { grid-template-columns: 1fr; }
+}
+
+/* =========================================================
+   GLOBAL CROSS-MAP CHAT (Desktop & Mobile Responsive)
+   ========================================================= */
+.chat-toggle-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 26px;
+  padding: 4px 7px !important;
+  color: var(--accent-cyan) !important;
+  border-color: rgba(79, 210, 255, 0.45) !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.chat-toggle-btn:hover,
+.chat-toggle-btn.active {
+  background: rgba(79, 210, 255, 0.18) !important;
+  border-color: var(--accent-cyan) !important;
+  color: #ffffff !important;
+}
+
+.chat-btn-ico {
+  display: block;
+  flex-shrink: 0;
+}
+
+.chat-unread-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--accent-red);
+  border: 1px solid #070a12;
+  color: #ffffff;
+  font-family: "Vazirmatn", "Minecraftia", sans-serif;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.chat-panel {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(76px, calc(env(safe-area-inset-bottom) + 70px));
+  width: min(350px, 36vw);
+  height: min(265px, 38vh);
+  max-height: 46vh;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  background: rgba(11, 15, 27, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1.5px solid #2c3754;
+  border-radius: 6px;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(79, 210, 255, 0.18);
+  pointer-events: auto;
+  touch-action: manipulation;
+  overflow: hidden;
+  transition: height 0.16s ease;
+}
+
+.chat-panel.expanded {
+  height: min(390px, 56vh);
+  max-height: 62vh;
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  background: rgba(19, 25, 44, 0.95);
+  border-bottom: 1px solid #26314d;
+  flex-shrink: 0;
+}
+
+.chat-header-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6b7a9e;
+  flex-shrink: 0;
+}
+.chat-status-dot.online {
+  background: var(--accent-green);
+  box-shadow: 0 0 6px var(--accent-green);
+}
+.chat-status-dot.reconnecting {
+  background: var(--accent-gold);
+  box-shadow: 0 0 6px var(--accent-gold);
+}
+
+.chat-title {
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 10px;
+  letter-spacing: 0.9px;
+  color: var(--accent-cyan);
+  text-shadow: 1px 1px 0 #000;
+}
+
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-hdr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 22px;
+  padding: 0 5px;
+  background: rgba(13, 17, 30, 0.85);
+  border: 1px solid #2f3c5c;
+  border-radius: 3px;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  line-height: 1;
+}
+.chat-hdr-btn:hover {
+  color: #ffffff;
+  border-color: var(--accent-cyan);
+  background: rgba(79, 210, 255, 0.14);
+}
+.chat-hdr-btn.close:hover {
+  border-color: var(--accent-red);
+  color: #ff8c8c;
+  background: rgba(240, 84, 84, 0.16);
+}
+
+.chat-body-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: "Vazirmatn", "Minecraftia", sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.chat-messages::-webkit-scrollbar {
+  width: 5px;
+}
+.chat-messages::-webkit-scrollbar-track {
+  background: rgba(7, 10, 18, 0.4);
+}
+.chat-messages::-webkit-scrollbar-thumb {
+  background: #2f3c5c;
+  border-radius: 3px;
+}
+
+.chat-empty-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
+  margin: auto 8px;
+  opacity: 0.78;
+}
+
+.chat-row {
+  max-width: 100%;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+
+.chat-row.player {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.chat-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 5px;
+  vertical-align: baseline;
+}
+
+.chat-time {
+  font-family: "Vazirmatn", "Minecraftia", sans-serif;
+  font-size: 10px;
+  color: #7d8cb0;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-map-tag {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 8px;
+  line-height: 14px;
+  color: #cbd5e1;
+  background: rgba(44, 55, 84, 0.85);
+  border: 1px solid rgba(147, 160, 191, 0.25);
+}
+.chat-map-tag.map1 { color: #79c0ff; border-color: rgba(79, 210, 255, 0.35); }
+.chat-map-tag.map2 { color: #d2a8ff; border-color: rgba(157, 107, 255, 0.35); }
+.chat-map-tag.map3 { color: #7ee787; border-color: rgba(88, 224, 118, 0.35); }
+
+.chat-author {
+  font-weight: 700;
+  font-size: 12px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  unicode-bidi: isolate;
+}
+
+.chat-sep {
+  color: #8292b5;
+  margin: 0 5px 0 2px;
+  font-weight: 600;
+}
+
+.chat-text {
+  color: var(--text-main);
+  font-size: 12px;
+  unicode-bidi: plaintext;
+}
+
+.chat-text.rtl-text {
+  display: inline-block;
+  direction: rtl;
+  text-align: right;
+  font-family: "Vazirmatn", sans-serif;
+}
+
+.chat-row.system {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 6px;
+  background: rgba(79, 210, 255, 0.06);
+  border-left: 2px solid rgba(79, 210, 255, 0.45);
+  font-size: 11px;
+  color: #9cb0d4;
+  font-style: italic;
+}
+
+.chat-row.system.join {
+  border-left-color: rgba(88, 224, 118, 0.55);
+  color: #a6e3b5;
+}
+.chat-row.system.leave {
+  border-left-color: rgba(240, 84, 84, 0.55);
+  color: #e6a8a8;
+}
+.chat-row.system.map_change {
+  border-left-color: rgba(242, 169, 59, 0.6);
+  color: #f0d295;
+}
+
+.chat-sys-text {
+  flex: 1;
+  min-width: 0;
+  unicode-bidi: plaintext;
+}
+
+.chat-jump-btn {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: rgba(20, 32, 58, 0.94);
+  border: 1px solid var(--accent-cyan);
+  color: var(--accent-cyan);
+  font-family: "Vazirmatn", "Minecraftia", sans-serif;
+  font-size: 10px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  z-index: 2;
+}
+
+.chat-feedback {
+  padding: 3px 8px;
+  font-family: "Vazirmatn", "Minecraftia", sans-serif;
+  font-size: 10.5px;
+  border-top: 1px solid rgba(44, 55, 84, 0.65);
+  flex-shrink: 0;
+}
+.chat-feedback.warn {
+  background: rgba(242, 169, 59, 0.14);
+  color: #f6cf7a;
+}
+.chat-feedback.error {
+  background: rgba(240, 84, 84, 0.16);
+  color: #ff9c9c;
+}
+
+.chat-form {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  background: rgba(13, 17, 30, 0.96);
+  border-top: 1px solid #26314d;
+  flex-shrink: 0;
+}
+
+.chat-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 4px 9px;
+  background: #080c17;
+  border: 1.5px solid #2c3754;
+  border-radius: 4px;
+  color: #ffffff;
+  font-family: "Vazirmatn", "Minecraftia", sans-serif;
+  font-size: 12.5px;
+  line-height: 1.3;
+  outline: none;
+  unicode-bidi: plaintext;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.chat-input:focus {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 1px rgba(79, 210, 255, 0.25);
+}
+.chat-input::placeholder {
+  color: #6d7c9e;
+  font-size: 11px;
+}
+
+.chat-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 32px;
+  padding: 0 9px;
+  background: rgba(79, 210, 255, 0.16);
+  border: 1.5px solid rgba(79, 210, 255, 0.55);
+  border-radius: 4px;
+  color: var(--accent-cyan);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.chat-send-btn:hover {
+  background: rgba(79, 210, 255, 0.28);
+  color: #ffffff;
+}
+.chat-send-btn:active {
+  transform: scale(0.96);
+}
+
+/* Mobile & Compact Viewports (35-45% height, non-intrusive, touch-friendly) */
+@media (max-width: 900px), (max-height: 520px) {
+  .chat-toggle-btn {
+    min-width: 34px;
+    min-height: 30px;
+    padding: 5px 8px !important;
+  }
+
+  .chat-panel {
+    left: max(8px, env(safe-area-inset-left));
+    top: max(56px, calc(env(safe-area-inset-top) + 48px));
+    bottom: auto;
+    width: min(360px, calc(100vw - 16px));
+    height: 40dvh;
+    max-height: 45dvh;
+  }
+
+  .chat-panel.expanded {
+    height: 56dvh;
+    max-height: 62dvh;
+  }
+
+  .chat-panel.keyboard-open {
+    width: min(440px, calc(100vw - 12px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+  }
+
+  .chat-hdr-btn {
+    min-width: 30px;
+    min-height: 28px;
+    font-size: 12px;
+  }
+
+  .chat-messages {
+    font-size: 12.5px;
+    padding: 6px 8px;
+  }
+
+  .chat-input {
+    height: 36px;
+    font-size: 13px;
+  }
+
+  .chat-send-btn {
+    min-width: 42px;
+    height: 36px;
+  }
+}
+
+/* Mobile Landscape */
+@media (max-height: 460px) and (orientation: landscape) {
+  .chat-panel {
+    top: max(42px, calc(env(safe-area-inset-top) + 38px));
+    width: min(330px, 52vw);
+    height: 44dvh;
+    max-height: 48dvh;
+  }
+
+  .chat-panel.expanded {
+    height: 64dvh;
+    max-height: 68dvh;
+  }
+}
+
+/* Narrow Portrait Phones */
+@media (max-width: 520px) and (orientation: portrait) {
+  .chat-panel {
+    left: 50%;
+    transform: translateX(-50%);
+    top: max(74px, calc(env(safe-area-inset-top) + 66px));
+    width: calc(100vw - 16px);
+    height: 38dvh;
+    max-height: 44dvh;
+  }
+
+  .chat-panel.expanded {
+    height: 54dvh;
+    max-height: 60dvh;
+  }
+}
+
+/* Lightweight GPU-only UI transitions & FX tab controls */
+.fx-check-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #0d111e; border: 1px solid #26314d; font-size: 10px; color: var(--text-main); cursor: pointer; }
+.fx-check-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent-gold); cursor: pointer; flex-shrink: 0; }
+.ui-fade-in { animation: uiFadeIn 0.3s ease-out; }
+@keyframes uiFadeIn { from { opacity: 0; } to { opacity: 1; } }
+.tactical-panel { animation: panelEnter 0.2s ease-out; }
+@keyframes panelEnter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.hotbar-slot.slot-pop { animation: slotPop 0.12s ease-out; }
+@keyframes slotPop { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+.center-banner.cb-enter { animation: cbSlideDown 0.22s ease-out; }
+.center-banner.wave-banner .cb-title { font-size: 20px; letter-spacing: 2px; }
+.center-banner.boss-banner { border-color: #c93838; }
+.center-banner.boss-banner .cb-title { font-size: 19px; letter-spacing: 2px; }
+@keyframes cbSlideDown { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.killfeed-entry { animation: kfIn 0.2s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .tactical-panel, .hotbar-slot.slot-pop, .center-banner.cb-enter, .killfeed-entry, .menu-bg-layer { animation: none !important; }
+  .ui-fade-in { animation-duration: 0.15s; }
+  .bar-fill.hp-trail { transition: none; }
 }

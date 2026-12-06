@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from './config.js?v=20';
 import { getItemIcon } from './sprites.js?v=20';
-import { WEAPONS } from './weapons.js?v=20';
+import { WEAPONS } from './weapons.js?v=23';
 
 const MAX_WORLD_DROPS = GAME_CONFIG.loot.maxWorldDrops;
 const RESPAWN_LOOT_INTERVAL = GAME_CONFIG.loot.randomLootIntervalSec;

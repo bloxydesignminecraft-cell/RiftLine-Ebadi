@@ -2,7 +2,7 @@
  * Centralized UI and game strings.
  */
 export const STRINGS = {
-  gameTitle: 'The Long Rain',
+  gameTitle: 'Riftline',
   dayLabel: 'Day',
   biomes: {
     dense_forest: 'Outpost Alpha',

@@ -1,6 +1,7 @@
 /**
- * Day/night cycle with smooth low-res lighting mask (eliminates dark blocky artifacts
- * in Map 3 while preserving crisp pixel art underneath, الف-۲۱).
+ * Day/night cycle with full-resolution smooth radial lighting mask and procedural
+ * warm glow halos (eliminates blocky dark/brown artifacts in Map 3 while keeping
+ * pixel-art sprites and UI crisp underneath).
  */
 export const DAY_LENGTH_SECONDS = 480;
 
@@ -89,23 +90,25 @@ export class DayNightCycle {
       };
     }
     // Night / Stormy night
-    return { r: 8, g: 14, b: 34, a: 0.56 };
+    return { r: 8, g: 14, b: 34, a: 0.54 };
   }
 
-  renderLighting(ctx, vw, vh, camX, camY, player, lightObjects, sprites, animTime, quality = 'high') {
+  renderLighting(ctx, vw, vh, camX, camY, player, lightObjects, sprites, animTime, quality = 'high', flickerScale = 1, lightningBoost = 0) {
     const tint = this.getSkyTint();
-    if (tint.a <= 0.005) return;
+    const effAlpha = lightningBoost > 0.01 ? Math.max(0.08, tint.a - lightningBoost * 0.9) : tint.a;
+    if (effAlpha <= 0.005) return;
 
-    // Fast tint in daytime or low graphics quality
-    if (tint.a < 0.16 || quality === 'low') {
-      ctx.fillStyle = `rgba(${tint.r}, ${tint.g}, ${tint.b}, ${(quality === 'low' ? tint.a * 0.65 : tint.a).toFixed(3)})`;
+    // Fast uniform tint in daytime or Low graphics quality
+    if (effAlpha < 0.16 || quality === 'low') {
+      const alpha = quality === 'low' ? effAlpha * 0.58 : effAlpha;
+      ctx.fillStyle = `rgba(${tint.r}, ${tint.g}, ${tint.b}, ${alpha.toFixed(3)})`;
       ctx.fillRect(0, 0, vw, vh);
       return;
     }
 
-    // Half-res smooth lighting buffer eliminates hard square stepping in Map 3 (الف-۲۱)
-    const lw = Math.max(64, Math.ceil(vw / 2));
-    const lh = Math.max(64, Math.ceil(vh / 2));
+    // Full logical-viewport resolution lighting buffer eliminates blocky half-res stepping
+    const lw = Math.max(64, Math.ceil(vw));
+    const lh = Math.max(64, Math.ceil(vh));
     if (this._lightCanvas.width !== lw || this._lightCanvas.height !== lh) {
       this._lightCanvas.width = lw;
       this._lightCanvas.height = lh;
@@ -114,61 +117,97 @@ export class DayNightCycle {
     const lctx = this._lightCtx;
     lctx.clearRect(0, 0, lw, lh);
     lctx.globalCompositeOperation = 'source-over';
-    lctx.fillStyle = `rgba(${tint.r}, ${tint.g}, ${tint.b}, ${tint.a.toFixed(3)})`;
+    lctx.fillStyle = `rgba(${tint.r}, ${tint.g}, ${tint.b}, ${effAlpha.toFixed(3)})`;
     lctx.fillRect(0, 0, lw, lh);
 
     lctx.globalCompositeOperation = 'destination-out';
 
-    const punchLight = (sx, sy, radius, strength = 0.85) => {
-      const hx = sx * 0.5;
-      const hy = sy * 0.5;
-      const hr = radius * 0.5;
-      if (hx + hr < 0 || hy + hr < 0 || hx - hr > lw || hy - hr > lh) return;
-      const grad = lctx.createRadialGradient(hx, hy, hr * 0.08, hx, hy, hr);
-      grad.addColorStop(0, `rgba(0,0,0,${strength})`);
-      grad.addColorStop(0.5, `rgba(0,0,0,${(strength * 0.5).toFixed(2)})`);
+    const punchLight = (sx, sy, radius, strength = 0.88) => {
+      if (sx + radius < 0 || sy + radius < 0 || sx - radius > lw || sy - radius > lh) return;
+      const grad = lctx.createRadialGradient(sx, sy, radius * 0.06, sx, sy, radius);
+      grad.addColorStop(0, `rgba(0,0,0,${strength.toFixed(3)})`);
+      grad.addColorStop(0.28, `rgba(0,0,0,${(strength * 0.78).toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(0,0,0,${(strength * 0.42).toFixed(3)})`);
+      grad.addColorStop(0.82, `rgba(0,0,0,${(strength * 0.12).toFixed(3)})`);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       lctx.fillStyle = grad;
       lctx.beginPath();
-      lctx.arc(hx, hy, hr, 0, Math.PI * 2);
+      lctx.arc(sx, sy, radius, 0, Math.PI * 2);
       lctx.fill();
     };
 
     // Player visibility halo
-    punchLight(player.x - camX, player.y - 10 - camY, 82, 0.78);
+    punchLight(player.x - camX, player.y - 10 - camY, 86, 0.8);
 
-    const flicker = Math.sin(animTime * 9.5) * 2.0 + Math.cos(animTime * 15) * 1.0;
-    for (const obj of lightObjects) {
+    const baseFlicker = Math.sin(animTime * 9.5) * 1.8 + Math.cos(animTime * 15) * 0.9;
+    const lights = Array.isArray(lightObjects) ? lightObjects : [];
+    for (const obj of lights) {
       const sx = obj.x + obj.width / 2 - camX;
       const sy = obj.y + obj.height / 2 - camY;
-      const r = (obj.lightRadius || 62) + (obj.lightMask === 'lamp' ? 0 : flicker);
-      punchLight(sx, sy, r, 0.92);
+      const baseR = obj.lightRadius || 64;
+      let r = baseR;
+      let strength = 0.94;
+      if (flickerScale > 0) {
+        const phase = (obj.x * 0.13 + obj.y * 0.29) % 6.283;
+        const osc = obj.lightMask === 'lamp'
+          ? Math.sin(animTime * 2.6 + phase) * 0.04
+          : Math.sin(animTime * 7.2 + phase) * 0.048 + Math.sin(animTime * 13.7 + phase * 1.7) * 0.026;
+        const mod = 1 + osc * flickerScale;
+        r = baseR * mod;
+        strength = Math.min(0.98, 0.92 * mod);
+      } else {
+        r = baseR + (obj.lightMask === 'lamp' ? 0 : baseFlicker);
+      }
+      punchLight(sx, sy, r, strength);
     }
 
     lctx.globalCompositeOperation = 'source-over';
 
-    // Composite lighting pass with bilinear smoothing ONLY on the light mask
+    // Composite smooth lighting mask without affecting pixel-art sprites underneath
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this._lightCanvas, 0, 0, lw, lh, 0, 0, vw, vh);
     ctx.restore();
     ctx.imageSmoothingEnabled = false;
 
-    // Warm additive glow halos (High quality only)
-    const masks = sprites?.lightingMasks;
-    if (quality === 'high' && masks && lightObjects.length > 0) {
+    // Smooth procedural warm glow halos (High quality only — replaces dithered sprite masks)
+    if (quality === 'high' && lights.length > 0) {
       ctx.save();
-      ctx.imageSmoothingEnabled = true;
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.min(0.32, tint.a * 0.55);
-      for (const obj of lightObjects) {
-        const mask = obj.lightMask === 'lamp' ? masks.lamp : masks.campfire;
-        if (!mask) continue;
-        const size = (obj.lightRadius || 62) * 1.65;
-        const sx = obj.x + obj.width / 2 - camX - size / 2;
-        const sy = obj.y + obj.height / 2 - camY - size / 2;
-        if (sx + size < 0 || sy + size < 0 || sx > vw || sy > vh) continue;
-        ctx.drawImage(mask, sx, sy, size, size);
+      const glowScale = Math.min(1, effAlpha / 0.54);
+      for (const obj of lights) {
+        const isLamp = obj.lightMask === 'lamp';
+        const baseR = obj.lightRadius || 64;
+        let mod = 1;
+        let r = (baseR + (isLamp ? 0 : baseFlicker * 0.6)) * 0.85;
+        if (flickerScale > 0) {
+          const phase = (obj.x * 0.13 + obj.y * 0.29) % 6.283;
+          const osc = isLamp
+            ? Math.sin(animTime * 2.6 + phase) * 0.04
+            : Math.sin(animTime * 7.2 + phase) * 0.048 + Math.sin(animTime * 13.7 + phase * 1.7) * 0.026;
+          mod = 1 + osc * flickerScale;
+          r = baseR * 0.85 * mod;
+        }
+        const sx = obj.x + obj.width / 2 - camX;
+        const sy = obj.y + obj.height / 2 - camY;
+        if (sx + r < 0 || sy + r < 0 || sx - r > vw || sy - r > vh) continue;
+
+        const peak = (isLamp ? 0.16 : 0.2) * glowScale * mod;
+        const mid = peak * 0.42;
+        const grad = ctx.createRadialGradient(sx, sy, r * 0.04, sx, sy, r);
+        if (isLamp) {
+          grad.addColorStop(0, `rgba(255, 232, 168, ${peak.toFixed(3)})`);
+          grad.addColorStop(0.45, `rgba(255, 206, 128, ${mid.toFixed(3)})`);
+          grad.addColorStop(1, 'rgba(255, 206, 128, 0)');
+        } else {
+          grad.addColorStop(0, `rgba(255, 178, 88, ${peak.toFixed(3)})`);
+          grad.addColorStop(0.45, `rgba(255, 132, 52, ${mid.toFixed(3)})`);
+          grad.addColorStop(1, 'rgba(255, 132, 52, 0)');
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
       ctx.imageSmoothingEnabled = false;
