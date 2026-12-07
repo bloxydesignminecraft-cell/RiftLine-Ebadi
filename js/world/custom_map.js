@@ -1,5 +1,5 @@
-import { BIOME, TILE_SIZE, TILE_TYPE } from './biomes.js?v=20';
-import { GAME_CONFIG } from '../config.js?v=25';
+import { BIOME, TILE_SIZE, TILE_TYPE } from './biomes.js?v=30';
+import { GAME_CONFIG } from '../config.js?v=30';
 
 export const CUSTOM_MAPS = {
   map1: {
@@ -125,7 +125,6 @@ export class CustomMapManager {
     this.heightTiles = data.height_tiles || Math.floor(image.height / this.tileSize);
     this.widthPx = data.width_px || image.width;
     this.heightPx = data.height_px || image.height;
-    // Fixed outer border: default 2 tiles (32px) so players & bullets cannot enter the decorative outer wall
     this.borderPx = ((data.walls && data.walls.border_tiles) || 2) * this.tileSize;
 
     this.solidColliders = [];
@@ -192,7 +191,6 @@ export class CustomMapManager {
       }
     }
 
-    // Precompute valid non-solid zombie spawn points for Map 3 (offline / single-player co-op fallback)
     if (mapConfig.mode === 'coop_zombies') {
       const step = 32;
       for (let x = this.borderPx + 20; x <= this.widthPx - this.borderPx - 20; x += step) {

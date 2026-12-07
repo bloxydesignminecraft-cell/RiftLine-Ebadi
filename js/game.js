@@ -1,21 +1,21 @@
-﻿import { GAME_CONFIG } from './config.js?v=25';
-import { createSpriteAtlas, getItemIcon } from './sprites.js?v=20';
-import { Camera } from './camera.js?v=25';
+﻿import { GAME_CONFIG } from './config.js?v=30';
+import { createSpriteAtlas, getItemIcon } from './sprites.js?v=30';
+import { Camera } from './camera.js?v=30';
 import { Input } from './input.js?v=25';
 import { BIOME, TILE_SIZE } from './world/biomes.js?v=20';
-import { Player } from './player.js?v=25';
-import { DayNightCycle } from './daynight.js?v=23';
-import { HUD } from './ui/hud.js?v=23';
+import { Player } from './player.js?v=30';
+import { DayNightCycle } from './daynight.js?v=30';
+import { HUD } from './ui/hud.js?v=30';
 import { EffectsManager } from './effects.js?v=25';
-import { NetworkClient } from './net.js?v=25';
+import { NetworkClient } from './net.js?v=30';
 import { TouchControls } from './touch.js?v=24';
-import { CombatManager, WEAPONS } from './weapons.js?v=25';
-import { MainMenu, saveCareerStats } from './ui/menu.js?v=23';
+import { CombatManager, WEAPONS } from './weapons.js?v=30';
+import { MainMenu, saveCareerStats } from './ui/menu.js?v=30';
 import { ChatManager } from './ui/chat.js?v=21';
-import { CustomMapManager } from './world/custom_map.js?v=25';
+import { CustomMapManager } from './world/custom_map.js?v=30';
 import { AudioManager } from './audio.js?v=23';
-import { LootManager } from './loot.js?v=25';
-import { ZombieManager } from './zombies.js?v=25';
+import { LootManager } from './loot.js?v=30';
+import { ZombieManager } from './zombies.js?v=30';
 import { JuiceManager } from './juice.js?v=23';
 
 const FIXED_DT = 1 / 60;
@@ -30,7 +30,7 @@ function angleDiff(a, b) {
 }
 
 /**
- * Main game coordinator for RiftLine v2.0 (by Ebadi).
+ * Main game coordinator for RiftLine v2.1 (by Ebadi).
  */
 export class Game {
   constructor(canvas, seed = 4042026, sprites = null) {
@@ -41,7 +41,7 @@ export class Game {
     this.seed = seed;
     this.sprites = sprites || createSpriteAtlas();
     this.input = new Input(canvas);
-    this.chunkManager = null; // No procedural world running in menu (الف-۲۰)
+    this.chunkManager = null;
     this.activeMapId = null;
     this.activeMode = 'ffa';
 
@@ -58,7 +58,6 @@ export class Game {
     this.touch = new TouchControls(this.input);
     this.chat = new ChatManager(this);
 
-    // Graphics quality & auto-downgrade if FPS < 45 for 4s (الف-۲۱)
     const isMobile = this.touch.isTouch || window.innerWidth <= 900;
     const savedQ = localStorage.getItem('tlr_quality');
     this.quality = QUALITY_LEVELS.includes(savedQ) ? savedQ : isMobile ? 'medium' : 'high';
@@ -68,9 +67,8 @@ export class Game {
     this.juice.setGraphicsQuality(this.quality);
     this._bossAnnouncedWave = -1;
 
-    // Visual combat feedback (د-۲)
     this._hitMarkerTimer = 0;
-    this._damageIndicators = []; // { angle, life, maxLife }
+    this._damageIndicators = [];
 
     this.animTime = 0;
     this.lastTimestamp = 0;
@@ -102,7 +100,6 @@ export class Game {
       this.juice.onImpact(x, y, kind);
     };
 
-    // Offline zombie wave/boss/kill hooks
     this.zombies.onWaveStart = (wave) => {
       this.juice.onWaveStart(this.camera);
       const isBoss = wave.wave % GAME_CONFIG.zombies.bossEveryWaves === 0;
@@ -189,7 +186,6 @@ export class Game {
     if (netUrl) netUrl.value = this.net.serverUrl;
 
     this.net.onStatusChange = ({ connected, connecting, reconnecting, count }) => {
-      // Show reconnect banner if disconnected mid-game (الف-۱۲)
       const inGame = this.menu && !this.menu.active;
       this.hud.setReconnectBanner(Boolean(inGame && !connected && reconnecting));
       if (this.chat) {
@@ -266,7 +262,9 @@ export class Game {
     this.net.onPlayerDamaged = (msg) => {
       if (msg.id === this.net.localId) {
         this.player.health = msg.hp;
+        if (msg.maxHp !== undefined) this.player.maxHealth = msg.maxHp;
         this.player.armor = msg.armor;
+        if (msg.maxArmor !== undefined) this.player.maxArmor = msg.maxArmor;
         this.player.hitFlashTimer = 0.2;
         this.player.hitShakeTimer = 0.14;
         this.camera.triggerShake(2.4, 0.14);
@@ -275,7 +273,6 @@ export class Game {
         if (msg.armorHit) this.audio.play('armor_hit', 0.65, 0.04, 60);
         this.audio.playRandom(['player_hurt_1', 'player_hurt_2'], 0.65, 0.05, 80);
 
-        // Directional damage arc indicator (د-۲)
         if (Number.isFinite(msg.attackerX) && Number.isFinite(msg.attackerY)) {
           const ang = Math.atan2(msg.attackerY - this.player.y, msg.attackerX - this.player.x);
           this._damageIndicators.push({ angle: ang, life: 0.75, maxLife: 0.75 });
@@ -340,7 +337,6 @@ export class Game {
         this.player.streak = 0;
         this.player.cancelReload();
         this.juice.onEntityDeath(this.player.x, this.player.y, false);
-        // Server-synced wall-clock death timer (never pauses during Pause modal, الف-۱۳)
         this._respawnAtMs = Date.now() + (msg.respawnMs || 5000);
         this.hud.showDeathScreen(msg.killerName, msg.weaponId, this.activeMode === 'coop_zombies');
         this.hud.updateDeathCountdown((msg.respawnMs || 5000) / 1000);
@@ -354,7 +350,6 @@ export class Game {
       }
     };
 
-    // Authoritative server respawn (single source of truth, الف-۱۳)
     this.net.onPlayerRespawn = (p) => {
       if (p.id === this.net.localId) {
         this._respawnAtMs = 0;
@@ -520,7 +515,6 @@ export class Game {
   _bindUIEvents() {
     const onResize = () => {
       this.camera.resize();
-      // Update --app-height for mobile browser address bar safety (الف-۷)
       const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
       document.documentElement.style.setProperty('--app-height', `${Math.round(vh)}px`);
     };
@@ -544,7 +538,6 @@ export class Game {
       });
     }
 
-    // Fullscreen buttons
     const toggleFs = () => {
       this.audio.play('click', 0.45, 0.03);
       const doc = document;
@@ -560,7 +553,6 @@ export class Game {
     document.getElementById('hud-fs-btn')?.addEventListener('click', toggleFs);
     document.getElementById('pause-fs-btn')?.addEventListener('click', toggleFs);
 
-    // Mobile scoreboard toggle button (ب-۱)
     document.getElementById('hud-score-btn')?.addEventListener('click', () => {
       this.scoreboardToggleMobile = !this.scoreboardToggleMobile;
       this.audio.play('click', 0.35, 0.03);
@@ -569,12 +561,10 @@ export class Game {
       this.scoreboardToggleMobile = false;
     });
 
-    // Tutorial skip button (د-۵)
     document.getElementById('tutorial-skip-btn')?.addEventListener('click', () => {
       this._hideTutorial();
     });
 
-    // Pause / Settings modal
     document.getElementById('hud-pause-btn')?.addEventListener('click', () => this.togglePause());
     document.getElementById('pause-resume-btn')?.addEventListener('click', () => this.setPause(false));
     document.getElementById('pause-close-btn')?.addEventListener('click', () => this.setPause(false));
@@ -588,7 +578,6 @@ export class Game {
       if (this.menu) this.menu.open();
     });
 
-    // Pause tabs (including GAME tab per ب-۴)
     const pTabs = document.querySelectorAll('.pause-tab');
     pTabs.forEach((tab) => {
       tab.addEventListener('click', () => {
@@ -603,7 +592,18 @@ export class Game {
       });
     });
 
-    // Game tab controls (Quality + Minimap)
+    // Camera zoom preset button in Game tab
+    const zoomBtn = document.getElementById('set-zoom-btn');
+    const zoomText = document.getElementById('set-zoom-text');
+    if (zoomBtn && zoomText) {
+      zoomText.textContent = `CAMERA ZOOM: ${this.camera.getPresetDef().label}`;
+      zoomBtn.addEventListener('click', () => {
+        const def = this.camera.cycleZoomPreset();
+        zoomText.textContent = `CAMERA ZOOM: ${def.label}`;
+        this.audio.play('click', 0.4, 0.03);
+      });
+    }
+
     const qualityBtn = document.getElementById('set-quality-btn');
     const qualityText = document.getElementById('set-quality-text');
     if (qualityBtn && qualityText) {
@@ -625,7 +625,6 @@ export class Game {
       });
     }
 
-    // FX tab controls (OFF / LOW / MEDIUM + category checkboxes, persisted in tlr_fx_v1)
     const fxBtn = document.getElementById('set-fx-level-btn');
     const fxText = document.getElementById('set-fx-level-text');
     if (fxBtn && fxText) {
@@ -652,7 +651,6 @@ export class Game {
       });
     }
 
-    // Audio sliders
     const sfxSlider = document.getElementById('set-sfx-vol');
     const sfxVal = document.getElementById('set-sfx-val');
     const ambSlider = document.getElementById('set-amb-vol');
@@ -683,7 +681,6 @@ export class Game {
       });
     }
 
-    // Mobile Touch settings
     const touchVisBtn = document.getElementById('set-touch-vis-btn');
     const touchVisText = document.getElementById('set-touch-vis-text');
     const touchScaleSlider = document.getElementById('set-touch-scale');
@@ -747,7 +744,6 @@ export class Game {
       this.audio.play('click', 0.45, 0.03);
     });
 
-    // Inventory modal
     document.getElementById('hud-bag-btn')?.addEventListener('click', () => this.toggleInventory());
     document.getElementById('inv-close-btn')?.addEventListener('click', () => this.setInventory(false));
   }
@@ -812,13 +808,20 @@ export class Game {
     }
   }
 
-  // Inventory ONLY shows ammo for weapons the player actually carries (الف-۱۷)
   _renderInventory() {
     const sum = document.getElementById('inv-summary');
     const grid = document.getElementById('inv-grid');
     const ammoEl = document.getElementById('inv-ammo');
     if (sum) {
-      sum.innerHTML = `<span>CLASS: ${this.player.className.toUpperCase()}</span><span>HP ${Math.ceil(this.player.health)}/${this.player.maxHealth} • AR ${Math.ceil(this.player.armor)}/${this.player.maxArmor}</span>`;
+      const gearTags = [];
+      if (this.player.hasHelmet) gearTags.push('HELMET');
+      if (this.player.hasKevlar) gearTags.push('KEVLAR');
+      if (this.player.hasAmmoBelt) gearTags.push('BELT');
+      if (this.player.backpackLevel > 0) gearTags.push(`PACK x${this.player.backpackLevel}`);
+      if (this.player.nightVisionTimer > 0) gearTags.push(`NVG ${Math.ceil(this.player.nightVisionTimer)}s`);
+      if (this.player.gasMaskTimer > 0) gearTags.push(`MASK ${Math.ceil(this.player.gasMaskTimer)}s`);
+      const gearStr = gearTags.length > 0 ? ` • ${gearTags.join(', ')}` : '';
+      sum.innerHTML = `<span>CLASS: ${this.player.className.toUpperCase()}${gearStr}</span><span>HP ${Math.ceil(this.player.health)}/${this.player.maxHealth} • AR ${Math.ceil(this.player.armor)}/${this.player.maxArmor}</span>`;
     }
     if (grid) {
       grid.innerHTML = '';
@@ -955,7 +958,6 @@ export class Game {
       return;
     }
 
-    // Ignore mouse wheel & weapon hotkeys while modals are open (الف-۱۷)
     const wheel = this.input.consumeWheel();
     if (modalOpen) return;
 
@@ -978,7 +980,6 @@ export class Game {
       this.effects.spawnFloatingText(this.player.x, this.player.y - 24, muted ? 'SOUND: OFF' : 'SOUND: ON', '#4fd2ff');
     }
 
-    // Debug & cheats STRICTLY restricted to localhost / 127.0.0.1 (الف-۱۱)
     if (IS_LOCALHOST) {
       if (this.input.consumePress('debug')) {
         this.hud.toggleDebug();
@@ -1010,7 +1011,6 @@ export class Game {
     };
   }
 
-  // Gentle mobile auto-aim: up to ~10° snap toward nearest enemy/zombie within weapon range (الف-۱)
   _applyMobileAutoAim(rawAngle, weapon) {
     if (!this.touch.autoAim || !weapon) return rawAngle;
     const maxAngleRad = (10 * Math.PI) / 180;
@@ -1109,7 +1109,6 @@ export class Game {
     const mouseWorld = this._getMouseWorld();
     const heldWeapon = this.player.getHeldWeapon();
 
-    // Tap/Click directly on an unopened chest within reach to open it
     if (this.input.mouse.justPressedLeft && mouseWorld && this.loot) {
       for (const c of this.loot.containers) {
         if (c.opened || (c.kind !== 'chest' && c.kind !== 'weapons_case')) continue;
@@ -1125,7 +1124,6 @@ export class Game {
       }
     }
 
-    // 1. Mobile Twin-Stick Right Aim/Fire Stick (الف-۱)
     if (this.input.virtualAim.active) {
       let ang = this.input.virtualAim.magnitude > 0 ? this.input.virtualAim.angle : this.player.aimAngle;
       if (heldWeapon) {
@@ -1143,7 +1141,6 @@ export class Game {
       return;
     }
 
-    // 2. Desktop Mouse 360° Aiming & Firing
     if (heldWeapon && mouseWorld && this.input.lastPointerType !== 'touch') {
       this.player.aimAt(mouseWorld.x, mouseWorld.y);
       const wantFire = this.input.mouse.leftDown || this.input.isDown('action') || this.input.mouse.justPressedLeft;
@@ -1157,10 +1154,8 @@ export class Game {
       return;
     }
 
-    // 3. Melee swing when holding bare hands
     if (!heldWeapon && (this.input.mouse.leftDown || this.input.isDown('action')) && this.player.actionCooldown <= 0) {
       this.player.triggerSwing();
-      // Melee hit against nearby zombie in Map 3
       if (this.activeMode === 'coop_zombies') {
         for (const z of this.zombies.zombies.values()) {
           if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= 28) {
@@ -1195,12 +1190,10 @@ export class Game {
   update(dt) {
     this.animTime += dt;
 
-    // While Main Menu is active, do NOT run any background world simulation (الف-۲۰)
     if (this.menu && this.menu.active) {
       return;
     }
 
-    // Auto-downgrade graphics quality if FPS < 45 for 4 seconds (الف-۲۱)
     if (this.hud.fps < 45 && this.quality !== 'low') {
       this._lowFpsAccum += dt;
       if (this._lowFpsAccum >= 4.0) {
@@ -1220,7 +1213,6 @@ export class Game {
 
     this._handleHotbarAndDebugInput();
 
-    // Update live Scoreboard visibility (Tab on desktop or SCORE button on mobile, ب-۱)
     const chatOpen = Boolean(this.chat && this.chat.isOpen);
     const showScoreboard = (!chatOpen && this.input.isDown('scoreboard')) || this.scoreboardToggleMobile;
     this.hud.setScoreboardVisible(
@@ -1233,7 +1225,6 @@ export class Game {
       this.net.pingMs
     );
 
-    // Wall-clock death countdown (runs even when Pause is open in online mode, الف-۱۳)
     if (!this.player.alive && this._respawnAtMs > 0) {
       const rem = Math.max(0, (this._respawnAtMs - Date.now()) / 1000);
       let spectateName = '';
@@ -1275,7 +1266,7 @@ export class Game {
     if (chatOpen) {
       this.player.moving = false;
     } else {
-      this.player.update(dt, this.input, this.chunkManager);
+      this.player.update(dt, this.input, this.chunkManager, this.net.connected);
       this._handleInteraction();
     }
 
@@ -1296,22 +1287,15 @@ export class Game {
     this.loot.update(dt, this.player, this.input, this.chunkManager, this.effects, this.audio, this.net);
 
     if (isCoop) {
-      this.zombies.update(dt, this.net.connected, this.chunkManager, this.player, this.effects, this.audio, this.loot, (dmg, sx, sy, zName) => {
-        // Offline zombie hits local player
+      this.zombies.update(dt, this.net.connected, this.chunkManager, this.player, this.effects, this.audio, this.loot, (dmg, sx, sy, zName, dmgType = 'melee') => {
         if (this.player.shieldTimer > 0 || !this.player.alive) return;
-        let armorAbsorb = 0;
-        if (this.player.armor > 0) {
-          armorAbsorb = Math.min(this.player.armor, Math.ceil(dmg * 0.5));
-          this.player.armor = Math.max(0, this.player.armor - armorAbsorb);
-        }
-        const hpDmg = Math.max(1, dmg - armorAbsorb);
-        this.player.health = Math.max(0, this.player.health - hpDmg);
+        const res = this.player.applyIncomingDamage(dmg, dmgType);
         this.player.hitFlashTimer = 0.2;
         this.player.hitShakeTimer = 0.14;
         this.camera.triggerShake(2.2, 0.12);
-        this.effects.spawnFloatingText(this.player.x, this.player.y - 24, `-${dmg}`, '#ff5c5c');
+        this.effects.spawnFloatingText(this.player.x, this.player.y - 24, `-${res.totalDmg}`, '#ff5c5c');
         this._damageIndicators.push({ angle: Math.atan2(sy - this.player.y, sx - this.player.x), life: 0.7, maxLife: 0.7 });
-        if (armorAbsorb > 0) this.audio.play('armor_hit', 0.6, 0.04, 60);
+        if (res.armorAbsorb > 0) this.audio.play('armor_hit', 0.6, 0.04, 60);
         this.audio.playRandom(['player_hurt_1', 'player_hurt_2'], 0.65, 0.05, 80);
         if (this.player.health <= 0) {
           this.player.alive = false;
@@ -1324,7 +1308,6 @@ export class Game {
       });
     }
 
-    // Footsteps
     if (this.player.alive && !this.player.downed && this.player.moving && !this.player.flyMode && this.chunkManager) {
       this._stepTimer -= dt;
       if (this._stepTimer <= 0) {
@@ -1337,7 +1320,6 @@ export class Game {
       this._stepTimer = 0.08;
     }
 
-    // Low HP heartbeat
     if (this.player.alive && !this.player.downed && this.player.health > 0 && this.player.health <= 30) {
       this._heartbeatTimer -= dt;
       if (this._heartbeatTimer <= 0) {
@@ -1346,7 +1328,6 @@ export class Game {
       }
     }
 
-    // Check if holding E / OPEN near a downed teammate in Map 3 (ج-۷)
     let reviving = false;
     if (isCoop && this.player.alive && !this.player.downed && this.input.isDown('interact')) {
       for (const rp of this.net.remotePlayers.values()) {
@@ -1371,7 +1352,6 @@ export class Game {
       this.camera.follow(this.player, dt);
     }
 
-    // Rain particle update
     const vw = this.camera.viewWidth;
     const vh = this.camera.viewHeight;
     for (const drop of this.rainDrops) {
@@ -1424,16 +1404,13 @@ export class Game {
     const camY = this.camera.snapY;
     const isCoop = this.activeMode === 'coop_zombies';
 
-    // 1. Ground layer + pooled decals & wet-ground ripples
     this.chunkManager.drawGround(ctx, camX, camY);
     this.juice.drawGroundFX(ctx, camX, camY, vw, vh);
 
-    // 2. Shell casings, zombie corpses, loot chests/drops
     this.combat.drawGroundLayer(ctx, this.sprites, camX, camY);
     if (isCoop) this.zombies.drawCorpseLayer(ctx, this.sprites, camX, camY);
     this.loot.draw(ctx, this.sprites, camX, camY, this.animTime, this.input, vw, vh, this.player);
 
-    // 3. Y-sorted entities (players + zombies)
     const renderList = [this.player, ...this.net.getRenderPlayers()];
     if (isCoop) renderList.push(...this.zombies.getRenderList());
     renderList.sort((a, b) => a.getSortY() - b.getSortY());
@@ -1448,14 +1425,12 @@ export class Game {
       }
     }
 
-    // 4. Combat VFX, zombie projectiles, particles, floating text
     this.combat.drawCombatLayer(ctx, this.sprites, camX, camY);
     if (isCoop) this.zombies.drawProjectiles(ctx, camX, camY);
     this.effects.drawParticles(ctx, camX, camY);
     this.juice.drawWorldFX(ctx, camX, camY, vw, vh, this.activeMapId === 'map3' || this.dayNight.isNight());
     this.effects.drawFloatingTexts(ctx, camX, camY);
 
-    // 5. Weather / Rain (reduced intensity on mobile & respects Graphics Quality, الف-۲۱)
     const isMobile = this.touch.isTouch || window.innerWidth <= 900;
     const qualityRainMult = this.quality === 'low' ? 0.25 : this.quality === 'medium' ? 0.6 : 1.0;
     const effRain = this.rainIntensity * qualityRainMult * (isMobile ? 0.45 : 1.0);
@@ -1496,7 +1471,6 @@ export class Game {
       ctx.stroke();
     }
 
-    // Subtle smooth fog overlay (High/Medium only; smoothed so 64x64 tiles never look blocky)
     const fogs = this.sprites.fogOverlays;
     if (fogs && this.quality !== 'low' && !(isMobile && this.quality === 'medium')) {
       const curBiome = this.chunkManager.getTileInfo().biome;
@@ -1519,7 +1493,16 @@ export class Game {
       }
     }
 
-    // 6. Smooth Day/Night lighting pass (الف-۲۱)
+    // Collect visible enemies & drops for Night Vision tactical highlighting
+    const nvEntities = this.player.nightVisionTimer > 0
+      ? {
+          targets: isCoop
+            ? [...this.zombies.zombies.values()]
+            : [...this.net.remotePlayers.values()].filter((rp) => rp.alive),
+          drops: this.loot ? this.loot.drops : [],
+        }
+      : null;
+
     this.dayNight.renderLighting(
       ctx,
       vw,
@@ -1532,7 +1515,8 @@ export class Game {
       this.animTime,
       this.quality,
       this.juice.getFlickerScale(),
-      this._lightningFlash
+      this._lightningFlash,
+      nvEntities
     );
 
     if (this._lightningFlash > 0.01) {
@@ -1540,16 +1524,12 @@ export class Game {
       ctx.fillRect(0, 0, vw, vh);
     }
 
-    // 6.5 Subtle post-processing pass (vignette, per-map color grade, bloom, grain, low-HP/death desat)
     this.juice.postRender(ctx, vw, vh, this.activeMapId, {
       player: this.player,
       zombieCount: this.zombies.zombies.size,
     });
 
-    // 7. Directional damage indicator arcs (د-۲)
     this._drawDamageIndicators(ctx, vw, vh);
-
-    // 8. Desktop crosshair + hitmarker (hidden on mobile/touch per الف-۱)
     this._drawCrosshair(ctx);
   }
 
@@ -1571,7 +1551,6 @@ export class Game {
   }
 
   _drawCrosshair(ctx) {
-    // Hide crosshair on touch devices (الف-۱)
     if (this.input.lastPointerType === 'touch' || this.touch.visible) return;
     if (!this.input.mouse.moved) return;
 
@@ -1598,7 +1577,6 @@ export class Game {
     ctx.fillRect(mx, my + bloom + 1, 1, 3);
     ctx.fillRect(mx, my, 1, 1);
 
-    // Hit-marker X on crosshair (د-۲)
     if (this._hitMarkerTimer > 0) {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.2;

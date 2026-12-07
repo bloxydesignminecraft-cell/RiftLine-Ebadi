@@ -1,11 +1,13 @@
-import { GAME_CONFIG } from './config.js?v=25';
+import { GAME_CONFIG } from './config.js?v=30';
+
+const ZOOM_KEYS = ['4x', '3x', '2x'];
 
 /**
  * Fair-FOV pixel-art camera:
- * - Maintains a consistent logical world area (~320x180 = 57,600 sq units) across all devices
- *   so large monitors do not gain an unfair field-of-view advantage over phones (الف-۹).
- * - Uses visualViewport and removes the old 160px minimum width clamp so portrait phones
- *   render cleanly edge-to-edge without horizontal clipping (الف-۴).
+ * - Default logical viewport 214x120 (~25,680 sq units = 4x larger zoom area than old 426x240)
+ *   so characters, weapons, loot drops, and effects are large, crisp, and easy to see on PC.
+ * - Uncapped high-DPI scale (up to 32x) so 1080p, 1440p, and 4K monitors scale proportionally.
+ * - Supports user-selectable zoom preset ('4x' default, '3x', '2x') in Pause -> Game settings.
  */
 export class Camera {
   constructor(canvas, worldWidth, worldHeight) {
@@ -13,11 +15,14 @@ export class Camera {
     this.worldWidth = worldWidth;
     this.worldHeight = worldHeight;
 
+    const savedPreset = localStorage.getItem('tlr_zoom_preset');
+    this.zoomPreset = ZOOM_KEYS.includes(savedPreset) ? savedPreset : '4x';
+
     this.x = 0;
     this.y = 0;
     this.viewWidth = GAME_CONFIG.camera.baseWidth;
     this.viewHeight = GAME_CONFIG.camera.baseHeight;
-    this.scale = 3;
+    this.scale = 6;
 
     this.shakeTime = 0;
     this.shakeDuration = 0;
@@ -34,18 +39,40 @@ export class Camera {
     this.resize();
   }
 
+  getPresetDef() {
+    const presets = GAME_CONFIG.camera.presets || {};
+    return presets[this.zoomPreset] || {
+      label: '4X (DEFAULT)',
+      baseWidth: GAME_CONFIG.camera.baseWidth,
+      baseHeight: GAME_CONFIG.camera.baseHeight,
+    };
+  }
+
+  setZoomPreset(key) {
+    if (!ZOOM_KEYS.includes(key)) return this.getPresetDef();
+    this.zoomPreset = key;
+    localStorage.setItem('tlr_zoom_preset', key);
+    this.resize();
+    return this.getPresetDef();
+  }
+
+  cycleZoomPreset() {
+    const idx = (ZOOM_KEYS.indexOf(this.zoomPreset) + 1) % ZOOM_KEYS.length;
+    return this.setZoomPreset(ZOOM_KEYS[idx]);
+  }
+
   resize() {
     const vv = window.visualViewport;
     const vw = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
     const vh = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
 
-    const targetArea = GAME_CONFIG.camera.baseWidth * GAME_CONFIG.camera.baseHeight; // ~102,240 (25% zoomed out)
-    // Constant logical world area across every aspect ratio & screen resolution (locked zoom)
+    const preset = this.getPresetDef();
+    const targetArea = preset.baseWidth * preset.baseHeight;
     const rawScale = Math.sqrt((vw * vh) / targetArea);
-    this.scale = Math.max(1.1, Math.min(8, rawScale));
+    this.scale = Math.max(1.5, Math.min(32, rawScale));
 
-    this.viewWidth = Math.max(120, Math.round(vw / this.scale));
-    this.viewHeight = Math.max(120, Math.round(vh / this.scale));
+    this.viewWidth = Math.max(110, Math.round(vw / this.scale));
+    this.viewHeight = Math.max(90, Math.round(vh / this.scale));
 
     this.canvas.width = this.viewWidth;
     this.canvas.height = this.viewHeight;

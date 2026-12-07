@@ -1,4 +1,4 @@
-import { GAME_CONFIG } from './config.js?v=25';
+import { GAME_CONFIG } from './config.js?v=30';
 
 export const WEAPONS = GAME_CONFIG.weapons;
 
@@ -13,11 +13,11 @@ export function getWeaponDef(id) {
 /**
  * Manages bullets, tracers, muzzle flashes, shell casings, impacts, and frag grenades.
  * Supports:
- * - Outer 32px map border bullet clipping (الف-۱۰)
- * - Strict anti-PvP pass-through in Map 3 Co-op (ج-۵)
- * - Zombie hits including Sniper piercing (ج-۴)
- * - Shotgun distance falloff & 50% FFA grenade self-damage (د-۱)
- * - Hit-marker callback for visual feedback (د-۲)
+ * - Outer 32px map border bullet clipping
+ * - Strict anti-PvP pass-through in Map 3 Co-op
+ * - Zombie hits including Sniper piercing
+ * - Shotgun distance falloff & 50% FFA grenade self-damage (with Helmet/Kevlar/GasMask reductions)
+ * - Hit-marker callback for visual feedback
  */
 export class CombatManager {
   constructor() {
@@ -234,14 +234,13 @@ export class CombatManager {
         b.y += sy;
         b.dist += stepDist / subSteps;
 
-        // Outer 32px map border blocks bullets (الف-۱۰)
         if (chunkManager && typeof chunkManager.isInsidePlayable === 'function' && !chunkManager.isInsidePlayable(b.x, b.y)) {
           this.spawnImpact(b.x, b.y, 'stone');
           remove = true;
           break;
         }
 
-        // Map 3 Co-op: Bullets hit zombies (including piercing sniper!)
+        // Map 3 Co-op: Bullets hit zombies
         if (coopMode && zombies && b.ownerId === 'local') {
           const zHit = zombies.findHit(b.x, b.y, b.hitIds);
           if (zHit) {
@@ -269,7 +268,7 @@ export class CombatManager {
           }
         }
 
-        // PvP (FFA only! In Map 3 Co-op, bullets pass harmlessly through teammates per ج-۵)
+        // PvP (FFA only)
         if (!coopMode && b.ownerId === 'local' && remotePlayers) {
           let hitPlayer = false;
           for (const rp of remotePlayers.values()) {
@@ -294,7 +293,7 @@ export class CombatManager {
           if (remove || (hitPlayer && !b.piercing)) break;
         }
 
-        // Visual feedback: Remote bullet vs local player (FFA only!)
+        // Visual feedback: Remote bullet vs local player (FFA only)
         if (!coopMode && b.ownerId !== 'local' && localPlayer && localPlayer.alive && !b.hitIds.has('local')) {
           if (b.x >= localPlayer.x - 9 && b.x <= localPlayer.x + 9 && b.y >= localPlayer.y - 21 && b.y <= localPlayer.y + 2) {
             b.hitIds.add('local');
@@ -385,10 +384,8 @@ export class CombatManager {
 
         if (g.ownerId === 'local') {
           if (net && net.connected) {
-            // Authoritative server grenade splash (handles FFA PvP, 50% self-dmg, Map 3 zombie-only splash, and crates)
             net.sendGrenadeExplode(g.x, g.y);
           } else {
-            // Offline grenade splash
             if (loot) {
               for (const c of loot.containers) {
                 if (!c.opened && Math.hypot(c.cx - g.x, c.cy - g.y) <= g.radius) {
@@ -402,11 +399,13 @@ export class CombatManager {
               const dSelf = Math.hypot(localPlayer.x - g.x, localPlayer.y - 8 - g.y);
               if (dSelf <= g.radius) {
                 const falloff = 1 - (dSelf / g.radius) * 0.5;
-                const dmg = Math.round(g.damage * falloff * (WEAPONS.grenade.selfDamageMult || 0.5));
-                if (dmg > 0) {
-                  localPlayer.health = Math.max(1, localPlayer.health - dmg);
+                const rawSelfDmg = Math.round(g.damage * falloff * (WEAPONS.grenade.selfDamageMult || 0.5));
+                if (rawSelfDmg > 0) {
+                  const prevHp = localPlayer.health;
+                  const res = localPlayer.applyIncomingDamage(rawSelfDmg, 'grenade');
+                  if (localPlayer.health <= 0) localPlayer.health = Math.min(prevHp, 1);
                   localPlayer.hitFlashTimer = 0.2;
-                  if (effects) effects.spawnFloatingText(localPlayer.x, localPlayer.y - 24, `-${dmg}`, '#ff5c5c');
+                  if (effects) effects.spawnFloatingText(localPlayer.x, localPlayer.y - 24, `-${res.totalDmg}`, '#ff5c5c');
                 }
               }
             }
@@ -423,7 +422,7 @@ export class CombatManager {
       if (this.muzzleFlashes[i].life <= 0) this.muzzleFlashes.splice(i, 1);
     }
 
-    // 4. Shell casings (trimmed on low quality)
+    // 4. Shell casings
     const maxShells = quality === 'low' ? 10 : quality === 'medium' ? 28 : 60;
     while (this.shells.length > maxShells) this.shells.shift();
     for (let i = this.shells.length - 1; i >= 0; i--) {

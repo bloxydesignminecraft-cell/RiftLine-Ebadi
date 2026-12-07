@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#070a12" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <title>RiftLine — Tactical Survival</title>
-  <link rel="stylesheet" href="./css/style.css?v=23" />
+  <link rel="stylesheet" href="./css/style.css?v=30" />
 </head>
 <body>
   <div id="game-container">
@@ -68,9 +68,9 @@
           </div>
           <div class="tactical-footer sticky-footer">
             <span id="menu-server-status" class="menu-server-status"><span class="status-dot waking"></span> CHECKING SERVER...</span>
-            <div style="display:flex;align-items:center;gap:6px;">
+            <div style="display:flex;align-items:center;gap:8px;">
               <button id="menu-fs-btn" type="button" class="mini-hud-btn" title="Fullscreen">⛶ FULLSCREEN</button>
-              <span class="menu-ver">v2.0</span>
+              <span class="menu-ver">v2.1</span>
             </div>
           </div>
         </div>
@@ -123,31 +123,34 @@
 
     <!-- IN-GAME HUD OVERLAY -->
     <div id="hud-overlay" class="hidden">
-      <!-- Disconnect / Reconnect Banner (الف-۱۲) -->
+      <!-- Disconnect / Reconnect Banner -->
       <div id="reconnect-banner" class="reconnect-banner fa-font hidden">
         اتصال قطع شد، در حال اتصال مجدد…
       </div>
 
       <div class="hud-top">
-        <!-- Compact HP, Armor & Stamina -->
-        <div class="hud-stats tactical-hud-box">
-          <div class="hud-box-title desktop-only">PLAYER HUD</div>
-          <div class="bar-row">
-            <span class="ui-ico ico-heart" aria-hidden="true"></span>
-            <span class="bar-label hp">HP</span>
-            <div class="bar-track segmented"><div id="hud-hp-trail" class="bar-fill hp-trail"></div><div id="hud-hp-fill" class="bar-fill hp" style="width:100%"></div></div>
-            <span id="hud-hp-text" class="bar-val">100/100</span>
+        <!-- Compact HP, Armor, Stamina & Active Gear/Buffs -->
+        <div class="hud-left-col">
+          <div class="hud-stats tactical-hud-box">
+            <div class="hud-box-title desktop-only">PLAYER HUD</div>
+            <div class="bar-row">
+              <span class="ui-ico ico-heart" aria-hidden="true"></span>
+              <span class="bar-label hp">HP</span>
+              <div class="bar-track segmented"><div id="hud-hp-trail" class="bar-fill hp-trail"></div><div id="hud-hp-fill" class="bar-fill hp" style="width:100%"></div></div>
+              <span id="hud-hp-text" class="bar-val">100/100</span>
+            </div>
+            <div class="bar-row">
+              <span class="ui-ico ico-armor" aria-hidden="true"></span>
+              <span class="bar-label ar">AR</span>
+              <div class="bar-track segmented"><div id="hud-ar-fill" class="bar-fill ar" style="width:100%"></div></div>
+              <span id="hud-ar-text" class="bar-val">50/50</span>
+            </div>
+            <div class="bar-row stamina-row">
+              <span class="bar-label st">ST</span>
+              <div class="bar-track stamina-track"><div id="hud-st-fill" class="bar-fill st" style="width:100%"></div></div>
+            </div>
           </div>
-          <div class="bar-row">
-            <span class="ui-ico ico-armor" aria-hidden="true"></span>
-            <span class="bar-label ar">AR</span>
-            <div class="bar-track segmented"><div id="hud-ar-fill" class="bar-fill ar" style="width:100%"></div></div>
-            <span id="hud-ar-text" class="bar-val">50/50</span>
-          </div>
-          <div class="bar-row stamina-row">
-            <span class="bar-label st">ST</span>
-            <div class="bar-track stamina-track"><div id="hud-st-fill" class="bar-fill st" style="width:100%"></div></div>
-          </div>
+          <div id="hud-active-buffs" class="hud-active-buffs hidden"></div>
         </div>
 
         <!-- Center Match / Wave Banner + Boss HP Bar -->
@@ -349,6 +352,9 @@
 
             <div id="ptab-game" class="pause-section hidden">
               <div id="game-info-box" class="menu-controls-box"></div>
+              <button id="set-zoom-btn" type="button" class="tactical-row-btn">
+                <span class="row-pill purple"></span><span id="set-zoom-text" class="row-text">CAMERA ZOOM: 4X (DEFAULT)</span>
+              </button>
               <button id="set-quality-btn" type="button" class="tactical-row-btn">
                 <span class="row-pill gold"></span><span id="set-quality-text" class="row-text">GRAPHICS QUALITY: HIGH</span>
               </button>
@@ -417,7 +423,7 @@
         </div>
       </div>
 
-      <!-- In-Game Inventory Modal (I / BAG) with scroll + sticky CLOSE (الف-۵) -->
+      <!-- In-Game Inventory Modal (I / BAG) with scroll + sticky CLOSE -->
       <div id="inventory-modal" class="ingame-modal hidden">
         <div class="tactical-panel accent-gold pause-panel">
           <div class="tactical-header">
@@ -444,7 +450,7 @@
         <button id="touch-edit-done" type="button" class="footer-action confirm">✓ DONE</button>
       </div>
 
-      <!-- Twin-Stick Mobile Touch Controls (الف-۱, الف-۲) -->
+      <!-- Twin-Stick Mobile Touch Controls -->
       <div id="touch-controls" class="touch-controls hidden">
         <!-- Left Analog Movement Stick -->
         <div id="touch-stick" class="touch-stick pixel-dpad">
@@ -498,6 +504,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=25"></script>
+  <script type="module" src="./js/main.js?v=30"></script>
 </body>
 </html>

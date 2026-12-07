@@ -1,16 +1,21 @@
 /**
  * Shared client-side game configuration for RiftLine (by Ebadi).
  * Mirrors server/config.json so weapon stats, scoring, round rules,
- * loot timers, and zombie waves can be tuned in one place.
+ * item abilities, loot drop probabilities, and zombie waves stay in sync.
  */
 
 export const GAME_CONFIG = {
-  version: '2.0',
+  version: '2.1',
 
-  // Logical viewport (fair FOV across all screen sizes, ~25% zoomed out: 426x240)
+  // Logical viewport: 214x120 (~25,680 sq units = 4x larger zoom area than 426x240 = 102,240)
   camera: {
-    baseWidth: 426,
-    baseHeight: 240,
+    baseWidth: 214,
+    baseHeight: 120,
+    presets: {
+      '4x': { label: '4X (DEFAULT)', baseWidth: 214, baseHeight: 120 },
+      '3x': { label: '3X (BALANCED)', baseWidth: 256, baseHeight: 144 },
+      '2x': { label: '2X (WIDE)', baseWidth: 320, baseHeight: 180 },
+    },
   },
 
   // Map modes & story briefings
@@ -38,18 +43,18 @@ export const GAME_CONFIG = {
     },
   },
 
-  // Balanced weapon parameters (د-۱)
+  // Balanced weapon parameters
   weapons: {
     pistol: {
       id: 'pistol',
       name: '9mm Pistol',
       shortName: 'PISTOL',
       category: 'gun',
-      auto: true, // Holding fire shoots at fireRate (الف-۱)
+      auto: true,
       damage: 16,
       fireRate: 0.24,
       magSize: 12,
-      startReserve: 48, // Unified across _initDefaultLoadout & WEAPONS (الف-۱۷)
+      startReserve: 48,
       reloadTime: 1.05,
       bulletSpeed: 360,
       spread: 0.04,
@@ -94,7 +99,7 @@ export const GAME_CONFIG = {
       shortName: 'SHOTGUN',
       category: 'gun',
       auto: false,
-      damage: 10, // 6 pellets x 10 = 60 max close, with distance falloff
+      damage: 10,
       fireRate: 0.8,
       magSize: 6,
       startReserve: 24,
@@ -349,23 +354,23 @@ export const GAME_CONFIG = {
       fireRate: 0.8,
       throwSpeed: 185,
       shake: 5.5,
-      selfDamageMult: 0.5, // 50% self-damage in FFA, 0% in Co-op
+      selfDamageMult: 0.5,
       zombieMult: 1.6,
     },
   },
 
-  // Sprint & stamina (د-۱)
+  // Sprint & stamina
   sprint: {
     speedMult: 1.42,
     maxStamina: 100,
-    drainPerSec: 50, // ~2 seconds continuous sprint
+    drainPerSec: 50,
     regenPerSec: 28,
     regenDelay: 0.65,
     exhaustedThreshold: 20,
-    spreadMult: 1.45, // Slightly reduced accuracy while sprinting
+    spreadMult: 1.45,
   },
 
-  // Scoring (ب-۱)
+  // Scoring
   scoring: {
     killPoints: 100,
     grenadeBonus: 50,
@@ -382,10 +387,10 @@ export const GAME_CONFIG = {
     },
   },
 
-  // FFA rules (ب-۲)
+  // FFA rules
   ffa: {
-    roundDurationSec: 300, // 5 minutes (0 = disabled)
-    killLimit: 25,         // 25 kills (0 = disabled)
+    roundDurationSec: 300,
+    killLimit: 25,
     roundEndDelaySec: 9,
     minPlayersToStart: 2,
     maxPlayersPerRoom: 10,
@@ -393,29 +398,92 @@ export const GAME_CONFIG = {
     spawnShieldSec: 3.0,
   },
 
-  // Loot & chests (الف-۱۵)
+  // Loot, real item abilities, and inverse-power drop table across ALL 3 maps (total w = 1000 => w/10 %)
   loot: {
-    maxWorldDrops: 8,
-    chestRespawnMinSec: 60,
-    chestRespawnMaxSec: 90,
-    randomLootIntervalSec: 14,
-    medkitHeal: 45,
-    bandageHeal: 20,
-    traumaHeal: 70,
+    maxWorldDrops: 16,
+    chestRespawnMinSec: 38,
+    chestRespawnMaxSec: 58,
+    randomLootIntervalSec: 12,
+
+    // Medical & Survival items
+    bandageHeal: 25,
+    bandageRegenPerSec: 3,
+    bandageRegenSec: 5,
+    medkitHeal: 50,
     antisepticHeal: 25,
-    stimpakHeal: 15,
+    antisepticRegenPerSec: 3,
+    antisepticDurationSec: 25,
+    traumaHeal: 80,
+    traumaMaxHp: 125,
+    traumaResistReduction: 0.25,
+    traumaResistSec: 4,
+
+    // Stimpak adrenaline rush
+    stimpakHeal: 20,
     stimpakStamina: 100,
-    stimpakDurationSec: 6,
-    armorPlateAmount: 30,
-    helmetArmorAmount: 25,
-    helmetMaxArmor: 75,
-    kevlarArmorAmount: 50,
-    kevlarMaxArmor: 100,
+    stimpakSpeedMult: 1.22,
+    stimpakReloadMult: 0.80,
+    stimpakDurationSec: 12,
+
+    // Armor & Protection gear
+    armorPlateAmount: 35,
+    helmetArmorAmount: 30,
+    helmetMaxArmor: 80,
+    helmetDamageReduction: 0.15,
+    kevlarArmorAmount: 65,
+    kevlarMaxArmor: 110,
+    kevlarAbsorbRatio: 0.70,
+
+    // Tactical Loadout & Optics gear
+    ammoBeltMult: 2.5,
+    ammoBeltReloadMult: 0.70,
+    ammoBeltGrenades: 1,
+    backpackHpBonus: 15,
+    backpackAmmoMult: 1.5,
+    backpackPickupBonusMult: 1.5,
+    backpackGrenades: 2,
+    backpackMaxLevels: 2,
+    backpackMaxGrenades: 16,
     gasMaskDurationSec: 60,
+    gasMaskAcidReduction: 0.75,
+    gasMaskBlastReduction: 0.45,
+    gasMaskStaminaRegenMult: 1.5,
     nightVisionDurationSec: 60,
+    nightVisionSpreadMult: 0.80,
+
+    // Master drop table (all 27 items & weapons, total weight = 1000 = 100.0%, strictly decreasing by power)
+    dropTable: [
+      { id: 'ammo_pack', kind: 'item', power: 10, w: 95 },
+      { id: 'bandage', kind: 'item', power: 15, w: 80 },
+      { id: 'armor_plate', kind: 'item', power: 20, w: 72 },
+      { id: 'pistol', kind: 'weapon', power: 22, w: 62 },
+      { id: 'knife', kind: 'weapon', power: 25, w: 56 },
+      { id: 'medkit', kind: 'item', power: 32, w: 50 },
+      { id: 'antiseptic', kind: 'item', power: 35, w: 46 },
+      { id: 'bow', kind: 'weapon', power: 38, w: 43 },
+      { id: 'axe', kind: 'weapon', power: 42, w: 40 },
+      { id: 'revolver', kind: 'weapon', power: 46, w: 38 },
+      { id: 'smg', kind: 'weapon', power: 52, w: 36 },
+      { id: 'shotgun', kind: 'weapon', power: 55, w: 34 },
+      { id: 'combat_helmet', kind: 'item', power: 58, w: 32 },
+      { id: 'gas_mask', kind: 'item', power: 60, w: 30 },
+      { id: 'night_vision', kind: 'item', power: 62, w: 29 },
+      { id: 'double_barrel', kind: 'weapon', power: 65, w: 28 },
+      { id: 'ammo_belt', kind: 'item', power: 70, w: 27 },
+      { id: 'stimpak', kind: 'item', power: 72, w: 26 },
+      { id: 'crossbow', kind: 'weapon', power: 75, w: 25 },
+      { id: 'grenade', kind: 'weapon', power: 78, w: 24 },
+      { id: 'ak_rifle', kind: 'weapon', power: 82, w: 23 },
+      { id: 'backpack', kind: 'item', power: 85, w: 21 },
+      { id: 'assault_rifle', kind: 'weapon', power: 88, w: 20 },
+      { id: 'trauma_pouch', kind: 'item', power: 90, w: 18 },
+      { id: 'hunting_rifle', kind: 'weapon', power: 92, w: 17 },
+      { id: 'kevlar_vest', kind: 'item', power: 96, w: 15 },
+      { id: 'sniper', kind: 'weapon', power: 100, w: 13 },
+    ],
   },
 
-  // Co-op Zombies (ج-۱..ج-۷)
+  // Co-op Zombies
   zombies: {
     waveBaseCount: 6,
     wavePerWave: 3,
@@ -428,7 +496,7 @@ export const GAME_CONFIG = {
     reviveRadius: 34,
     reviveHpPct: 0.5,
     bossEveryWaves: 5,
-    dropChance: 0.22,
+    dropChance: 0.25,
     types: {
       walker: {
         name: 'Walker',
@@ -470,13 +538,13 @@ export const GAME_CONFIG = {
         hp: 55,
         speed: 38,
         damage: 14,
-        attackRange: 125,
+        attackRange: 105,
         attackCooldown: 2.1,
         radius: 9,
         size: 24,
         ranged: true,
         projSpeed: 165,
-        projRange: 150,
+        projRange: 145,
       },
       stalker: {
         name: 'Stalker',

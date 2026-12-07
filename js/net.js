@@ -1,11 +1,10 @@
-import { PLAYER_CLASSES, getPlayerSprite } from './sprites.js?v=20';
-import { dir8ToVector } from './player.js?v=25';
+import { PLAYER_CLASSES, getPlayerSprite } from './sprites.js?v=30';
 
 const PERSIAN_RE = /[\u0600-\u06FF]/;
 
 /**
- * Authoritative WebSocket multiplayer client for RiftLine v2.0 (by Ebadi).
- * Supports FFA rounds, Map 3 Co-op Zombies, server-authoritative loot,
+ * Authoritative WebSocket multiplayer client for RiftLine (by Ebadi).
+ * Supports FFA rounds, Map 3 Co-op Zombies, server-authoritative loot & item buffs,
  * downed/revive sync, reconnect status reporting, and Persian nameplates.
  */
 export class NetworkClient {
@@ -389,7 +388,9 @@ export class NetworkClient {
         const rp = this.remotePlayers.get(msg.id);
         if (rp) {
           rp.hp = msg.hp;
+          if (msg.maxHp !== undefined) rp.maxHp = msg.maxHp;
           rp.armor = msg.armor;
+          if (msg.maxArmor !== undefined) rp.maxArmor = msg.maxArmor;
           rp.hitFlashTimer = 0.18;
           rp.hitShakeTimer = 0.12;
         }
@@ -440,7 +441,9 @@ export class NetworkClient {
             rp.alive = true;
             rp.downed = false;
             rp.hp = p.hp;
+            rp.maxHp = p.maxHp || 100;
             rp.armor = p.armor;
+            rp.maxArmor = p.maxArmor || 50;
             rp.shieldTimer = (p.shieldMs || 3000) / 1000;
             rp.deathTimer = 0;
           }
@@ -461,6 +464,12 @@ export class NetworkClient {
           if (this.lastPlayer) {
             this.lastPlayer.downed = Boolean(p.downed);
             this.lastPlayer.reviveProgress = p.reviveProgress || 0;
+            if (p.hp !== undefined && this.lastPlayer.alive && !this.lastPlayer.downed) {
+              this.lastPlayer.health = p.hp;
+            }
+            if (p.maxHp !== undefined) this.lastPlayer.maxHealth = p.maxHp;
+            if (p.armor !== undefined) this.lastPlayer.armor = p.armor;
+            if (p.maxArmor !== undefined) this.lastPlayer.maxArmor = p.maxArmor;
           }
           continue;
         }
@@ -773,7 +782,7 @@ export class NetworkClient {
       ctx.fillRect(bx, by + 2, Math.round(barW * arPct), 1);
     }
 
-    // Nameplate with crisp Minecraftia pixel font (Vazirmatn fallback for Persian)
+    // Nameplate
     ctx.save();
     const isFa = PERSIAN_RE.test(rp.name || '');
     ctx.font = isFa ? '8px "Vazirmatn", "Minecraftia", sans-serif' : '8px "Minecraftia", monospace';

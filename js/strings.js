@@ -1,5 +1,5 @@
 /**
- * Centralized UI and game strings.
+ * Centralized UI and game strings (all 14 weapons & all 13 tactical/medical items).
  */
 export const STRINGS = {
   gameTitle: 'RiftLine',
@@ -20,16 +20,35 @@ export const STRINGS = {
   },
   items: {
     pistol: '9mm Pistol',
+    revolver: 'Magnum Revolver',
     shotgun: 'Pump Shotgun',
+    double_barrel: 'Double Barrel Shotgun',
+    smg: 'Tactical SMG',
+    assault_rifle: 'M4 Assault Rifle',
     ak_rifle: 'AK-47 Rifle',
     sniper: 'Sniper Rifle',
+    hunting_rifle: 'Hunting Rifle',
+    bow: 'Survival Bow',
+    crossbow: 'Crossbow',
+    knife: 'Combat Knife',
+    axe: 'Tactical Axe',
     grenade: 'Frag Grenade',
-    medkit: 'Medkit',
-    armor_plate: 'Armor Plate',
     ammo_pack: 'Ammo Pack',
+    ammo_belt: 'Tactical Ammo Belt (+30% Reload)',
+    backpack: 'Tactical Backpack (+HP & Ammo Cap)',
+    bandage: 'Bandage (+25 HP & Regen)',
+    medkit: 'Medkit (+50 HP)',
+    antiseptic: 'Antiseptic (+25 HP & 25s Regen)',
+    trauma_pouch: 'Trauma Pouch (+80 HP & 125 Max HP)',
+    stimpak: 'Combat Stimpak (12s Speed & Infinite Sprint)',
+    armor_plate: 'Armor Plate (+35 Armor)',
+    combat_helmet: 'Combat Helmet (+30 AR & -15% Damage)',
+    kevlar_vest: 'Kevlar Vest (+65 AR & 70% Absorb)',
+    gas_mask: 'Gas Mask (60s Acid/Blast Shield & +50% Stamina)',
+    night_vision: 'Night Vision Goggles (60s Full Night Clarity)',
   },
   debug: {
     title: 'DEBUG (F3 - LOCALHOST ONLY)',
-    controlsHint: '[T] +2h  [F] Fly  [C] Class  [G] Ammo & Grenades',
+    controlsHint: '[Y] +2h  [F] Fly  [C] Class  [G] Ammo & Grenades',
   },
 };

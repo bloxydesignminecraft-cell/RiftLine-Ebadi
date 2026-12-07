@@ -1,21 +1,23 @@
-import { GAME_CONFIG } from './config.js?v=25';
-import { getEnemySprite } from './sprites.js?v=20';
+import { GAME_CONFIG } from './config.js?v=30';
+import { getEnemySprite } from './sprites.js?v=30';
+import { weightedPick } from './loot.js?v=30';
 
 const Z_TYPES = GAME_CONFIG.zombies.types;
+const MASTER_DROP_TABLE = GAME_CONFIG.loot.dropTable;
 
 /**
  * Client-side Zombie Co-op Manager (Map 3):
  * - Online: interpolates server-authoritative `z_state` snapshots, renders all 6 zombie sheets
  *   (Walker, Runner, Brute, Spitter, Stalker, Boss Rain Warden) + acid projectiles + boss bar.
- * - Offline: runs a full local wave simulation so Map 3 is playable solo without a server too!
+ * - Offline: runs a full local wave simulation using the unified inverse-power 27-item drop table.
  */
 export class ZombieManager {
   constructor() {
     this.zombies = new Map();
     this.projectiles = [];
-    this.deathGhosts = []; // short fade-out corpses
+    this.deathGhosts = [];
     this.waveState = {
-      phase: 'waiting', // 'waiting' | 'break' | 'active' | 'gameover'
+      phase: 'waiting',
       wave: 0,
       remaining: 0,
       total: 0,
@@ -44,7 +46,6 @@ export class ZombieManager {
     this._localGameOverTimer = 0;
   }
 
-  // Apply compact server snapshot: [id, type, x, y, dir, state, hp, maxHp]
   applyServerState(zPacked, pPacked, waveInfo) {
     if (waveInfo) this.waveState = waveInfo;
 
@@ -148,7 +149,6 @@ export class ZombieManager {
     return list;
   }
 
-  // Offline local wave simulation (when playing Map 3 without server)
   _startOfflineBreak(waveNum, map, loot) {
     this.waveState.phase = 'break';
     this.waveState.wave = waveNum;
@@ -156,12 +156,13 @@ export class ZombieManager {
     this.waveState.breakMs = this._localBreakTimer * 1000;
     this.waveState.boss = null;
     if (loot && map) {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
         const pad = map.borderPx + 20;
         const rx = pad + Math.random() * (map.widthPx - pad * 2);
         const ry = pad + Math.random() * (map.heightPx - pad * 2);
         if (!map.isSolidAt(rx - 6, ry - 6, 12, 12)) {
-          loot.spawnDrop(Math.round(rx), Math.round(ry), Math.random() < 0.5 ? 'ammo_pack' : 'medkit', 1, false);
+          const itemId = weightedPick(MASTER_DROP_TABLE);
+          loot.spawnDrop(Math.round(rx), Math.round(ry), itemId, itemId === 'grenade' ? 2 : 1, false);
         }
       }
     }
@@ -229,7 +230,7 @@ export class ZombieManager {
       armorResist: def.armorResist || 0,
       ranged: Boolean(def.ranged),
       projSpeed: def.projSpeed || 165,
-      projRange: def.projRange || 150,
+      projRange: def.projRange || 145,
       dashCooldown: def.dashCooldown || 0,
       dashTimer: def.dashCooldown ? 2.0 : 0,
       dashActive: 0,
@@ -274,9 +275,13 @@ export class ZombieManager {
         player.score += Number(GAME_CONFIG.scoring.zombiePoints[z.type] || 25);
       }
       if (audio) audio.playRandom(['enemy_death_1', 'enemy_death_2'], 0.7, 0.05);
-      if (loot && Math.random() < GAME_CONFIG.zombies.dropChance) {
-        const pick = Math.random() < 0.45 ? 'ammo_pack' : Math.random() < 0.7 ? 'medkit' : 'armor_plate';
-        loot.spawnDrop(z.x, z.y, pick, 1, true);
+      if (loot && (z.type === 'boss' || Math.random() < GAME_CONFIG.zombies.dropChance)) {
+        const pick = weightedPick(MASTER_DROP_TABLE);
+        loot.spawnDrop(z.x, z.y, pick, pick === 'grenade' ? 2 : 1, true);
+        if (z.type === 'boss') {
+          const bonus = weightedPick(MASTER_DROP_TABLE, pick);
+          loot.spawnDrop(z.x, z.y, bonus, bonus === 'grenade' ? 2 : 1, true);
+        }
       }
     }
   }
@@ -294,7 +299,6 @@ export class ZombieManager {
   update(dt, isOnline, map, player, effects, audio, loot, onLocalPlayerHit = null) {
     this._animTimer += dt;
 
-    // Update death ghosts
     for (let i = this.deathGhosts.length - 1; i >= 0; i--) {
       this.deathGhosts[i].life -= dt;
       if (this.deathGhosts[i].life <= 0) this.deathGhosts.splice(i, 1);
@@ -310,7 +314,6 @@ export class ZombieManager {
       return;
     }
 
-    // Offline single-player Map 3 wave loop
     if (!map || !player) return;
 
     if (this.waveState.phase === 'waiting') {
@@ -349,7 +352,6 @@ export class ZombieManager {
       return;
     }
 
-    // Active wave
     if (this._localQueue.length > 0 && this.zombies.size < GAME_CONFIG.zombies.maxAliveZombies) {
       this._localSpawnTimer -= dt;
       if (this._localSpawnTimer <= 0) {
@@ -400,7 +402,7 @@ export class ZombieManager {
               damage: z.damage,
             });
           } else if (onLocalPlayerHit) {
-            onLocalPlayerHit(z.damage, z.x, z.y, z.name);
+            onLocalPlayerHit(z.damage, z.x, z.y, z.name, 'melee');
           }
         }
         continue;
@@ -438,7 +440,7 @@ export class ZombieManager {
       if (pr.dist >= pr.maxDist || !map.isInsidePlayable(pr.x, pr.y)) {
         this.projectiles.splice(i, 1);
       } else if (Math.hypot(player.x - pr.x, player.y - 8 - pr.y) <= 11) {
-        if (onLocalPlayerHit) onLocalPlayerHit(pr.damage, pr.x, pr.y, 'Spitter');
+        if (onLocalPlayerHit) onLocalPlayerHit(pr.damage, pr.x, pr.y, 'Spitter', 'spitter_acid');
         this.projectiles.splice(i, 1);
       }
     }
@@ -469,7 +471,6 @@ export class ZombieManager {
     const drawX = Math.round(z.x - half - camX) + shakeX;
     const drawY = Math.round(z.y - size + 2 - camY);
 
-    // Shadow
     ctx.save();
     ctx.fillStyle = 'rgba(6, 10, 14, 0.45)';
     ctx.beginPath();
@@ -486,7 +487,6 @@ export class ZombieManager {
       ctx.fillRect(drawX + 4, drawY + 4, size - 8, size - 6);
     }
 
-    // HP bar (show if damaged or boss)
     if (z.hp < z.maxHp || z.type === 'boss') {
       const barW = z.type === 'boss' ? 28 : 18;
       const bx = Math.round(z.x - barW / 2 - camX);

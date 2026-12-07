@@ -1,11 +1,11 @@
-﻿const ASSET_VER = 20;
+﻿const ASSET_VER = 30;
 
 export const PLAYER_CLASSES = ['ranger', 'scout', 'medic', 'stalker'];
 
 // Row order in 240x192 (10x8, 24x24) player sheets:
 export const DIRS_8 = ['s', 'sw', 'w', 'nw', 'n', 'ne', 'e', 'se'];
 
-// Row order in 10x4 enemy sheets (10_Animals_Enemies/README.md):
+// Row order in 10x4 enemy sheets:
 // Row 0: S, Row 1: W, Row 2: N, Row 3: E
 const ENEMY_DIRS = ['s', 'w', 'n', 'e'];
 
@@ -77,6 +77,8 @@ export function createSpriteAtlas() {
   return {
     remakeReady: false,
     itemIcons: {},
+    itemDrops: {},
+    fallbackCache: {},
     playerSheets: {},
     playerHitDeath: {},
     enemySheets: {},
@@ -90,19 +92,57 @@ export function createSpriteAtlas() {
   };
 }
 
+function resolveRemakeUrl(relPath, withVersion = true) {
+  const suffix = withVersion ? `?v=${ASSET_VER}` : '';
+  try {
+    return new URL(`../assets/remake/${relPath}${suffix}`, import.meta.url).href;
+  } catch {
+    return `./assets/remake/${relPath}${suffix}`;
+  }
+}
+
 function loadRemakeImage(relPath) {
   return new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = `./assets/remake/${relPath}?v=${ASSET_VER}`;
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        resolve(img);
+      } else {
+        resolve(null);
+      }
+    };
+    img.onerror = () => {
+      // Retry once without version query in case of proxy/cache glitch
+      const retry = new Image();
+      retry.onload = () => resolve(retry.naturalWidth > 0 ? retry : null);
+      retry.onerror = () => resolve(null);
+      retry.src = resolveRemakeUrl(relPath, false);
+    };
+    img.src = resolveRemakeUrl(relPath, true);
   });
 }
 
 function sliceCell(img, col, row, cellW, cellH) {
   const { canvas, ctx } = createOffscreen(cellW, cellH);
+  if (!img || col * cellW >= img.naturalWidth || row * cellH >= img.naturalHeight) {
+    return canvas;
+  }
   ctx.drawImage(img, col * cellW, row * cellH, cellW, cellH, 0, 0, cellW, cellH);
   return canvas;
+}
+
+function hasVisiblePixels(canvas) {
+  if (!canvas) return false;
+  try {
+    const ctx = canvas.getContext('2d');
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] > 10) return true;
+    }
+  } catch {
+    return true;
+  }
+  return false;
 }
 
 function sliceRow(img, row, cols, cellW, cellH) {
@@ -151,6 +191,62 @@ function sliceEnemySheet(img, cellSize = 24) {
   return sheet;
 }
 
+/**
+ * Procedural pixel-art emergency fallback icon (only used if a PNG file completely fails to download)
+ * so items NEVER appear as an untextured solid square.
+ */
+function buildProceduralItemIcon(itemId) {
+  const { canvas, ctx } = createOffscreen(16, 16);
+  ctx.clearRect(0, 0, 16, 16);
+
+  const px = (x, y, w, h, c) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  if (itemId === 'night_vision') {
+    px(2, 5, 12, 6, '#1b2434');
+    px(5, 3, 6, 3, '#2d3a52');
+    px(3, 6, 4, 4, '#10b981');
+    px(9, 6, 4, 4, '#10b981');
+    px(4, 7, 2, 2, '#a7f3d0');
+    px(10, 7, 2, 2, '#a7f3d0');
+  } else if (itemId === 'gas_mask') {
+    px(4, 2, 8, 10, '#2c3545');
+    px(4, 5, 3, 3, '#38bdf8');
+    px(9, 5, 3, 3, '#38bdf8');
+    px(6, 10, 4, 4, '#475569');
+  } else if (itemId === 'stimpak') {
+    px(3, 6, 9, 4, '#334155');
+    px(5, 7, 5, 2, '#4ade80');
+    px(12, 7, 3, 2, '#cbd5e1');
+    px(1, 5, 2, 6, '#94a3b8');
+  } else if (itemId === 'kevlar_vest' || itemId === 'armor_plate' || itemId === 'combat_helmet') {
+    const col = itemId === 'kevlar_vest' ? '#2563eb' : itemId === 'combat_helmet' ? '#4d7c0f' : '#60a5fa';
+    px(3, 2, 10, 12, '#0f172a');
+    px(4, 3, 8, 10, col);
+    px(5, 4, 6, 3, '#93c5fd');
+  } else if (itemId === 'medkit' || itemId === 'trauma_pouch' || itemId === 'bandage' || itemId === 'antiseptic') {
+    const bg = itemId === 'trauma_pouch' ? '#dc2626' : itemId === 'antiseptic' ? '#0284c7' : '#f1f5f9';
+    const cross = itemId === 'trauma_pouch' || itemId === 'antiseptic' ? '#ffffff' : '#ef4444';
+    px(2, 3, 12, 10, '#0f172a');
+    px(3, 4, 10, 8, bg);
+    px(7, 5, 2, 6, cross);
+    px(5, 7, 6, 2, cross);
+  } else if (itemId === 'ammo_pack' || itemId === 'ammo_belt' || itemId === 'backpack') {
+    const col = itemId === 'backpack' ? '#4d7c0f' : '#f59e0b';
+    px(2, 4, 12, 9, '#0f172a');
+    px(3, 5, 10, 7, col);
+    px(5, 3, 6, 2, '#fde68a');
+  } else {
+    // Generic firearm / melee silhouette
+    px(2, 6, 12, 4, '#1e293b');
+    px(3, 7, 10, 2, '#94a3b8');
+    px(3, 10, 3, 3, '#78350f');
+  }
+  return canvas;
+}
+
 export async function loadArtAtlas(atlas) {
   const entries = Object.entries(REMAKE_SHEETS);
   const raw = {};
@@ -162,6 +258,8 @@ export async function loadArtAtlas(atlas) {
 
   atlas.remakeReady = true;
   atlas.raw = raw;
+  atlas.itemIcons = {};
+  atlas.itemDrops = {};
 
   // 1. Player Character Sheets (4 classes)
   atlas.playerSheets = {};
@@ -200,13 +298,27 @@ export async function loadArtAtlas(atlas) {
     }
   }
 
-  // 3. Items Inventory Icons (160x96, 10x6, 16x16)
+  // 3. Items Inventory Icons & Tactical/Medical Gear (all 13 items)
   if (raw.items_icons) {
     const it = raw.items_icons;
-    atlas.itemIcons.ammo_pack = sliceCell(it, 1, 2, 16, 16);
-    atlas.itemIcons.medkit = sliceCell(it, 7, 2, 16, 16);
-    atlas.itemIcons.bandage = sliceCell(it, 6, 2, 16, 16);
+    const ammoCell = sliceCell(it, 1, 2, 16, 16);
+    if (hasVisiblePixels(ammoCell)) {
+      atlas.itemIcons.ammo_pack = ammoCell;
+      atlas.itemDrops.ammo_pack = ammoCell;
+    }
+    const medCell = sliceCell(it, 7, 2, 16, 16);
+    if (hasVisiblePixels(medCell)) {
+      atlas.itemIcons.medkit = medCell;
+      atlas.itemDrops.medkit = medCell;
+    }
+    const bandCell = sliceCell(it, 6, 2, 16, 16);
+    if (hasVisiblePixels(bandCell)) {
+      atlas.itemIcons.bandage = bandCell;
+      atlas.itemDrops.bandage = bandCell;
+    }
   }
+
+  // Prefer high-detail 16x16 sprites from tactical_and_medical_gear.png (96x32, 6x2 grid)
   if (raw.tactical_gear) {
     const tg = raw.tactical_gear;
     const GEAR_GRID = [
@@ -224,8 +336,10 @@ export async function loadArtAtlas(atlas) {
       ['night_vision', 5, 1],
     ];
     for (const [id, col, row] of GEAR_GRID) {
-      if (!atlas.itemIcons[id] || id === 'armor_plate') {
-        atlas.itemIcons[id] = sliceCell(tg, col, row, 16, 16);
+      const cell = sliceCell(tg, col, row, 16, 16);
+      if (hasVisiblePixels(cell)) {
+        atlas.itemIcons[id] = cell;
+        atlas.itemDrops[id] = cell;
       }
     }
   }
@@ -252,14 +366,24 @@ export async function loadArtAtlas(atlas) {
   for (const [id, col, row] of WEAPON_GRID) {
     const entry = {};
     if (raw.weapons_icons) {
-      entry.icon = sliceCell(raw.weapons_icons, col, row, 32, 16);
-      atlas.itemIcons[id] = entry.icon;
+      const ic = sliceCell(raw.weapons_icons, col, row, 32, 16);
+      if (hasVisiblePixels(ic)) {
+        entry.icon = ic;
+        atlas.itemIcons[id] = ic;
+      }
     }
     if (raw.weapons_drops) {
-      entry.drop = sliceCell(raw.weapons_drops, col, row, 16, 16);
+      const dr = sliceCell(raw.weapons_drops, col, row, 16, 16);
+      if (hasVisiblePixels(dr)) {
+        entry.drop = dr;
+        atlas.itemDrops[id] = dr;
+      }
     }
     if (raw.weapons_held) {
-      entry.held = sliceCell(raw.weapons_held, col, row, 16, 16);
+      const hd = sliceCell(raw.weapons_held, col, row, 16, 16);
+      if (hasVisiblePixels(hd)) {
+        entry.held = hd;
+      }
     }
     atlas.weapons[id] = entry;
   }
@@ -383,11 +507,28 @@ export function getEnemySprite(atlas, sheetKey, dir, state, frameIdx = 0) {
 }
 
 export function getItemIcon(atlas, itemId) {
-  if (atlas.itemIcons && atlas.itemIcons[itemId]) {
+  if (atlas && atlas.itemIcons && atlas.itemIcons[itemId]) {
     return atlas.itemIcons[itemId];
   }
-  const { canvas, ctx } = createOffscreen(16, 16);
-  ctx.fillStyle = '#c9a64b';
-  ctx.fillRect(4, 4, 8, 8);
-  return canvas;
+  if (atlas && atlas.itemDrops && atlas.itemDrops[itemId]) {
+    return atlas.itemDrops[itemId];
+  }
+  if (atlas) {
+    if (!atlas.fallbackCache) atlas.fallbackCache = {};
+    if (!atlas.fallbackCache[itemId]) {
+      atlas.fallbackCache[itemId] = buildProceduralItemIcon(itemId);
+    }
+    return atlas.fallbackCache[itemId];
+  }
+  return buildProceduralItemIcon(itemId);
+}
+
+export function getWorldDropSprite(atlas, itemId) {
+  if (atlas && atlas.weapons && atlas.weapons[itemId] && atlas.weapons[itemId].drop) {
+    return atlas.weapons[itemId].drop;
+  }
+  if (atlas && atlas.itemDrops && atlas.itemDrops[itemId]) {
+    return atlas.itemDrops[itemId];
+  }
+  return getItemIcon(atlas, itemId);
 }

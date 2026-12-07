@@ -2113,3 +2113,572 @@ body {
   .ui-fade-in { animation-duration: 0.15s; }
   .bar-fill.hp-trail { transition: none; }
 }
+
+/* =========================================================
+   ACTIVE GEAR & BUFF PILLS (HUD)
+   ========================================================= */
+.hud-left-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.hud-active-buffs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 340px;
+  pointer-events: none;
+}
+
+.buff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  background: rgba(13, 17, 30, 0.92);
+  border: 1.5px solid #2c3754;
+  font-family: "MC-Five", "Minecraftia", monospace;
+  font-size: 9px;
+  color: #eef2fa;
+  text-shadow: 1px 1px 0 #000;
+}
+.buff-pill canvas {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+.buff-pill.nvg { border-color: #34d399; color: #a7f3d0; }
+.buff-pill.mask { border-color: #a78bfa; color: #ddd6fe; }
+.buff-pill.stim { border-color: #4ade80; color: #bbf7d0; }
+.buff-pill.regen { border-color: #38bdf8; color: #bae6fd; }
+.buff-pill.trauma { border-color: #f43f5e; color: #fecdd3; }
+.buff-pill.armor { border-color: #60a5fa; color: #bfdbfe; }
+.buff-pill.gear { border-color: #f59e0b; color: #fde68a; }
+
+/* =========================================================
+   DESKTOP / PC 4X UI & MENU ENLARGEMENT (>= 901px)
+   Scales menu, HUD, modals, hotbar, fonts & panels ~2x linear (~4x area)
+   so everything is large, sharp, and effortless to read on PC monitors.
+   ========================================================= */
+@media (min-width: 901px) {
+  #hud-overlay {
+    padding: 18px 22px;
+  }
+
+  .menu-center {
+    width: min(92vw, 1180px);
+    gap: 18px;
+  }
+
+  .menu-logo {
+    width: min(56vw, 620px);
+    max-height: 24vh;
+  }
+
+  .menu-side-art {
+    height: min(82vh, 760px);
+  }
+
+  .tactical-panel {
+    width: min(92vw, 760px);
+    border-width: 4px;
+  }
+  .tactical-panel.wide {
+    width: min(94vw, 1180px);
+  }
+
+  .tactical-header {
+    padding: 14px 20px;
+    gap: 12px;
+    border-bottom-width: 3px;
+  }
+  .tactical-header-bar {
+    width: 7px;
+    height: 24px;
+  }
+  .tactical-title {
+    font-size: 22px;
+    letter-spacing: 1.8px;
+  }
+  .tactical-dots i {
+    width: 9px;
+    height: 9px;
+  }
+
+  .tactical-body {
+    padding: 20px 24px;
+    gap: 14px;
+  }
+
+  .tactical-row-btn {
+    min-height: 74px;
+    padding: 14px 20px;
+    gap: 16px;
+    font-size: 20px;
+    border-width: 3px;
+  }
+  .row-pill {
+    width: 10px;
+    height: 30px;
+  }
+  .row-chevron {
+    font-size: 22px;
+  }
+
+  .menu-controls-box {
+    padding: 14px 18px;
+    font-size: 16px;
+    line-height: 1.75;
+  }
+
+  .tactical-footer {
+    padding: 14px 20px;
+    border-top-width: 3px;
+  }
+  .menu-server-status {
+    font-size: 16px;
+    gap: 10px;
+  }
+  .status-dot {
+    width: 12px;
+    height: 12px;
+  }
+  .menu-ver {
+    font-size: 15px;
+  }
+
+  .footer-action {
+    min-height: 56px;
+    padding: 10px 22px;
+    font-size: 19px;
+    border-width: 3px;
+  }
+
+  .menu-field-label {
+    font-size: 17px;
+  }
+  .menu-input {
+    padding: 14px 16px;
+    font-size: 22px;
+    border-width: 3px;
+  }
+  .menu-input.small {
+    padding: 10px 14px;
+    font-size: 16px;
+  }
+  .menu-field-msg {
+    font-size: 16px;
+    min-height: 22px;
+  }
+  .menu-advanced {
+    font-size: 15px;
+  }
+
+  .menu-class-grid {
+    gap: 12px;
+  }
+  .menu-class-card {
+    padding: 14px 8px;
+    gap: 8px;
+    border-width: 3px;
+  }
+  .menu-class-canvas {
+    width: 72px;
+    height: 72px;
+  }
+  .menu-class-name {
+    font-size: 16px;
+  }
+
+  .menu-map-grid {
+    gap: 16px;
+  }
+  .menu-map-card {
+    border-width: 3px;
+  }
+  .map-mode-badge,
+  .map-online-badge,
+  .map-selected-badge {
+    font-size: 13px;
+    padding: 4px 8px;
+  }
+  .map-tag {
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  .map-meta {
+    padding: 12px 14px;
+    gap: 5px;
+  }
+  .map-name {
+    font-size: 18px;
+  }
+  .map-desc {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .map-story-fa {
+    font-size: 14px;
+    margin-top: 4px;
+  }
+  .menu-deploy-status {
+    font-size: 16px;
+    min-height: 22px;
+  }
+  .menu-offline-btn {
+    padding: 12px 22px;
+    font-size: 16px;
+    border-width: 3px;
+  }
+
+  /* In-Game HUD 4x PC Enlargement */
+  .tactical-hud-box {
+    border-width: 3px;
+    padding: 10px 14px;
+  }
+  .hud-box-title {
+    font-size: 14px;
+    padding-bottom: 4px;
+    margin-bottom: 7px;
+  }
+  .hud-stats {
+    min-width: 330px;
+    gap: 7px;
+  }
+  .bar-row {
+    gap: 8px;
+  }
+  .bar-label {
+    font-size: 16px;
+    width: 30px;
+  }
+  .bar-label.st {
+    font-size: 13px;
+  }
+  .bar-track,
+  .bar-track.segmented {
+    height: 18px;
+  }
+  .bar-track.stamina-track {
+    height: 9px;
+  }
+  .bar-val {
+    font-size: 16px;
+    width: 82px;
+  }
+  .ui-ico {
+    width: 24px;
+    height: 24px;
+    background-size: 192px 72px;
+  }
+  .ico-armor { background-position: -24px 0; }
+  .ico-ping { background-position: -144px 0; }
+  .ico-ammo { background-position: -168px 0; }
+  .ico-skull { background-position: -96px -24px; }
+  .ico-gear { background-position: 0 -48px; }
+  .ico-screen { background-position: -48px -48px; }
+
+  .hud-active-buffs {
+    max-width: 440px;
+    gap: 7px;
+  }
+  .buff-pill {
+    padding: 5px 10px;
+    font-size: 13px;
+    gap: 7px;
+  }
+  .buff-pill canvas {
+    width: 22px;
+    height: 22px;
+  }
+
+  .hud-match-banner {
+    padding: 8px 18px !important;
+    font-size: 18px;
+    gap: 12px;
+  }
+  .mb-mode {
+    padding: 3px 9px;
+    font-size: 15px;
+  }
+  .mb-sub {
+    font-size: 15px;
+  }
+  .hud-boss-bar {
+    width: min(480px, 46vw);
+    padding: 6px 10px;
+    border-width: 3px;
+  }
+  .boss-text {
+    font-size: 15px;
+    margin-bottom: 4px;
+  }
+  .boss-track {
+    height: 12px;
+  }
+
+  .hud-right-col {
+    gap: 10px;
+  }
+  .hud-clock {
+    font-size: 19px;
+  }
+  .hud-biome {
+    font-size: 15px;
+  }
+  .hud-info-actions {
+    gap: 7px;
+  }
+  .net-btn {
+    padding: 6px 12px;
+    font-size: 15px;
+  }
+  .mini-hud-btn {
+    padding: 7px 12px;
+    font-size: 15px;
+  }
+  .chat-toggle-btn {
+    min-width: 44px;
+    min-height: 36px;
+    padding: 6px 11px !important;
+  }
+  .chat-btn-ico {
+    width: 20px;
+    height: 20px;
+  }
+  #hud-minimap {
+    width: 216px;
+    height: 144px;
+  }
+
+  .hud-killfeed {
+    top: 255px;
+    right: 22px;
+    gap: 6px;
+  }
+  .killfeed-entry {
+    padding: 5px 12px;
+    font-size: 16px;
+    gap: 8px;
+  }
+  .killfeed-weapon {
+    font-size: 14px;
+  }
+
+  .hud-bottom {
+    gap: 16px;
+  }
+  .hotbar {
+    gap: 7px;
+    padding: 9px;
+  }
+  .hotbar-slot {
+    width: 68px;
+    height: 64px;
+    border-width: 3px;
+  }
+  .slot-num {
+    font-size: 14px;
+    top: 3px;
+    left: 5px;
+  }
+  .slot-icon {
+    inset: 6px;
+    width: calc(100% - 12px);
+    height: calc(100% - 12px);
+  }
+  .slot-count {
+    font-size: 15px;
+    bottom: 2px;
+    right: 5px;
+  }
+
+  .hud-weapon {
+    min-width: 320px;
+    gap: 7px;
+  }
+  .weapon-icon-canvas {
+    width: 78px;
+    height: 40px;
+  }
+  .weapon-name {
+    font-size: 18px;
+  }
+  .weapon-ammo {
+    font-size: 22px;
+  }
+  .ammo-sep, .ammo-res {
+    font-size: 16px;
+  }
+  .hud-ammo-pips {
+    height: 11px;
+    gap: 3px;
+  }
+  .reload-bar-wrap {
+    height: 7px;
+  }
+  .weapon-hint {
+    font-size: 14px;
+  }
+  .hud-ping-row {
+    font-size: 14px;
+    gap: 5px;
+  }
+
+  .center-banner {
+    padding: 14px 28px;
+    border-width: 3px;
+  }
+  .cb-title {
+    font-size: 26px;
+  }
+  .cb-sub {
+    font-size: 17px;
+    margin-top: 6px;
+  }
+  .center-banner.wave-banner .cb-title {
+    font-size: 34px;
+  }
+  .center-banner.boss-banner .cb-title {
+    font-size: 32px;
+  }
+
+  .tutorial-overlay {
+    bottom: 124px;
+    max-width: 720px;
+    padding: 14px 22px;
+    gap: 8px;
+  }
+  .tutorial-title {
+    font-size: 18px;
+  }
+  .tutorial-body {
+    font-size: 16px;
+  }
+
+  .pause-panel,
+  .sb-panel {
+    width: min(92vw, 760px);
+  }
+  .pause-tab {
+    padding: 11px 4px;
+    font-size: 15px;
+  }
+  .set-row {
+    font-size: 16px;
+    gap: 7px;
+  }
+  .fx-check-row {
+    padding: 10px 14px;
+    font-size: 16px;
+    gap: 12px;
+  }
+  .fx-check-row input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+  .keybind-btn {
+    padding: 10px 14px;
+    font-size: 15px;
+  }
+
+  .sb-table {
+    font-size: 16px;
+  }
+  .sb-table th {
+    font-size: 15px;
+    padding: 9px 8px;
+  }
+  .sb-table td {
+    padding: 9px 8px;
+  }
+
+  .inv-summary {
+    font-size: 15px;
+    padding: 10px 14px;
+  }
+  .inv-grid {
+    gap: 10px;
+  }
+  .inv-slot {
+    padding: 12px;
+    font-size: 15px;
+    gap: 7px;
+  }
+  .inv-slot canvas {
+    width: 64px;
+    height: 42px;
+  }
+  .inv-slot-label {
+    font-size: 13px;
+  }
+  .inv-ammo {
+    font-size: 15px;
+    gap: 10px;
+  }
+  .inv-ammo div {
+    padding: 8px 12px;
+  }
+
+  .death-card {
+    min-width: 440px;
+    gap: 14px;
+  }
+  .death-by {
+    font-size: 19px;
+  }
+  .death-timer {
+    font-size: 17px;
+  }
+  .respawn-btn {
+    padding: 14px 26px;
+    font-size: 19px;
+  }
+
+  .chat-panel {
+    left: 22px;
+    bottom: 118px;
+    width: min(500px, 38vw);
+    height: min(360px, 42vh);
+  }
+  .chat-panel.expanded {
+    height: min(500px, 58vh);
+  }
+  .chat-header {
+    padding: 9px 12px;
+  }
+  .chat-title {
+    font-size: 15px;
+  }
+  .chat-hdr-btn {
+    min-width: 32px;
+    min-height: 28px;
+    font-size: 15px;
+  }
+  .chat-messages {
+    font-size: 16px;
+    padding: 10px 12px;
+  }
+  .chat-author,
+  .chat-text {
+    font-size: 16px;
+  }
+  .chat-time {
+    font-size: 13px;
+  }
+  .chat-map-tag {
+    font-size: 11px;
+    line-height: 18px;
+  }
+  .chat-input {
+    height: 42px;
+    font-size: 16px;
+  }
+  .chat-send-btn {
+    min-width: 46px;
+    height: 42px;
+  }
+}

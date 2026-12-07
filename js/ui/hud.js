@@ -1,14 +1,14 @@
-import { getItemIcon } from '../sprites.js?v=20';
-import { STRINGS } from '../strings.js?v=20';
+import { getItemIcon } from '../sprites.js?v=30';
+import { STRINGS } from '../strings.js?v=30';
 import { TILE_SIZE } from '../world/biomes.js?v=20';
-import { WEAPONS } from '../weapons.js?v=25';
+import { WEAPONS } from '../weapons.js?v=30';
 
 const PERSIAN_RE = /[\u0600-\u06FF]/;
 const IS_LOCALHOST = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 
 /**
  * Tactical pixel-art HUD controller:
- * - HP, Armor, Stamina bars (legacy Hunger/FD removed)
+ * - HP, Armor, Stamina bars + active item buffs/gear status pills
  * - Match/Wave HUD banner + Boss HP bar
  * - Live Scoreboard (Tab on desktop, SCORE button on mobile)
  * - Round End & Co-op Game Over summary modal
@@ -24,6 +24,7 @@ export class HUD {
     this.arFillEl = document.getElementById('hud-ar-fill');
     this.arTextEl = document.getElementById('hud-ar-text');
     this.stFillEl = document.getElementById('hud-st-fill');
+    this.activeBuffsEl = document.getElementById('hud-active-buffs');
 
     this.clockEl = document.getElementById('hud-clock');
     this.biomeEl = document.getElementById('hud-biome');
@@ -77,13 +78,13 @@ export class HUD {
     this._mobileHitTimer = 0;
     this._minimapAccum = 0;
 
-    // Debug only allowed on localhost / 127.0.0.1 (الف-۱۱)
     this.debugVisible = IS_LOCALHOST && new URLSearchParams(window.location.search).has('debug');
     this.fps = 60;
     this._lastBiome = null;
     this._lastWeaponIconId = null;
     this._lastSelectedSlot = -1;
     this._lastHpPct = 100;
+    this._lastBuffSig = '';
     this._slotCache = new Array(9).fill('');
 
     this._initHotbar();
@@ -154,7 +155,6 @@ export class HUD {
     this.centerBannerEl.querySelector('.cb-title').textContent = title;
     if (subtitle) this.centerBannerEl.querySelector('.cb-sub').textContent = subtitle;
     this.centerBannerEl.classList.remove('hidden');
-    // Restart lightweight CSS entrance animation
     this.centerBannerEl.classList.remove('cb-enter');
     void this.centerBannerEl.offsetWidth;
     this.centerBannerEl.classList.add('cb-enter');
@@ -180,6 +180,48 @@ export class HUD {
     ctx.drawImage(src, ox, oy, dw, dh);
   }
 
+  _updateActiveBuffs(player) {
+    if (!this.activeBuffsEl || !player) return;
+    const buffs = [];
+    if (player.nightVisionTimer > 0) buffs.push({ id: 'night_vision', txt: `NVG ${Math.ceil(player.nightVisionTimer)}s`, cls: 'nvg' });
+    if (player.gasMaskTimer > 0) buffs.push({ id: 'gas_mask', txt: `MASK ${Math.ceil(player.gasMaskTimer)}s`, cls: 'mask' });
+    if (player.stimTimer > 0) buffs.push({ id: 'stimpak', txt: `STIM ${Math.ceil(player.stimTimer)}s`, cls: 'stim' });
+    if (player.regenTimer > 0) buffs.push({ id: 'antiseptic', txt: `REGEN ${Math.ceil(player.regenTimer)}s`, cls: 'regen' });
+    if (player.traumaTimer > 0) buffs.push({ id: 'trauma_pouch', txt: `SHIELD ${Math.ceil(player.traumaTimer)}s`, cls: 'trauma' });
+    if (player.hasKevlar) buffs.push({ id: 'kevlar_vest', txt: 'KEVLAR', cls: 'armor' });
+    else if (player.hasHelmet) buffs.push({ id: 'combat_helmet', txt: 'HELMET', cls: 'armor' });
+    if (player.hasAmmoBelt) buffs.push({ id: 'ammo_belt', txt: 'BELT', cls: 'gear' });
+    if (player.backpackLevel > 0) buffs.push({ id: 'backpack', txt: `PACK x${player.backpackLevel}`, cls: 'gear' });
+
+    const sig = buffs.map((b) => `${b.id}:${b.txt}`).join('|');
+    if (sig === this._lastBuffSig) return;
+    this._lastBuffSig = sig;
+
+    if (buffs.length === 0) {
+      this.activeBuffsEl.classList.add('hidden');
+      this.activeBuffsEl.innerHTML = '';
+      return;
+    }
+
+    this.activeBuffsEl.classList.remove('hidden');
+    this.activeBuffsEl.innerHTML = '';
+    for (const b of buffs) {
+      const pill = document.createElement('div');
+      pill.className = `buff-pill ${b.cls}`;
+      const cv = document.createElement('canvas');
+      cv.width = 16;
+      cv.height = 16;
+      if (this.sprites) {
+        this._drawCenteredIcon(cv, getItemIcon(this.sprites, b.id));
+      }
+      const sp = document.createElement('span');
+      sp.textContent = b.txt;
+      pill.appendChild(cv);
+      pill.appendChild(sp);
+      this.activeBuffsEl.appendChild(pill);
+    }
+  }
+
   _updateHotbarSlots(player, isCompactMobile = false) {
     if (!this.hotbarEl) return;
     const slots = this.hotbarEl.children;
@@ -197,7 +239,6 @@ export class HUD {
         btn.classList.add('slot-pop');
       }
 
-      // On mobile, show only filled slots (up to 5) so hotbar stays compact <= 35% width (الف-۵)
       if (isCompactMobile) {
         const showSlot = Boolean(item || isSelected) && shownCount < 5;
         btn.classList.toggle('mobile-hidden', !showSlot);
@@ -384,7 +425,6 @@ export class HUD {
         this.matchBannerEl.innerHTML = `<span class="mb-mode coop">WAVE ${w.wave || 1}</span> <span class="mb-main">ZOMBIES: <strong>${w.remaining}</strong></span> <span class="mb-sub">SCORE: ${localPlayer.score}</span>`;
       }
 
-      // Boss HP bar
       if (this.bossBarWrapEl) {
         if (w.boss && w.boss.hp > 0) {
           this.bossBarWrapEl.classList.remove('hidden');
@@ -400,7 +440,6 @@ export class HUD {
 
     if (this.bossBarWrapEl) this.bossBarWrapEl.classList.add('hidden');
 
-    // FFA banner
     const r = roundState;
     if (!r || r.phase === 'waiting') {
       this.matchBannerEl.innerHTML = `<span class="mb-mode ffa">FFA</span> <span class="mb-main fa-font">منتظر بازیکن...</span> <span class="mb-sub">SCORE: ${localPlayer.score}</span>`;
@@ -510,7 +549,6 @@ export class HUD {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, w, h);
 
-    // Draw scaled map background
     ctx.globalAlpha = 0.88;
     ctx.drawImage(map.image, 0, 0, w, h);
     ctx.globalAlpha = 1;
@@ -519,7 +557,6 @@ export class HUD {
     const sy = h / map.heightPx;
 
     if (mode === 'coop_zombies') {
-      // Teammates (green)
       if (net) {
         for (const rp of net.remotePlayers.values()) {
           if (!rp.alive) continue;
@@ -527,7 +564,6 @@ export class HUD {
           ctx.fillRect(Math.round(rp.x * sx) - 2, Math.round(rp.y * sy) - 2, 4, 4);
         }
       }
-      // Nearby zombies (red)
       if (zombies) {
         for (const z of zombies.zombies.values()) {
           ctx.fillStyle = z.type === 'boss' ? '#ff2e2e' : '#ff6b6b';
@@ -536,7 +572,6 @@ export class HUD {
         }
       }
     } else if (loot) {
-      // FFA: show unopened chests (gold)
       ctx.fillStyle = '#f2c14e';
       for (const c of loot.containers) {
         if (c.opened || (c.kind !== 'chest' && c.kind !== 'weapons_case')) continue;
@@ -544,7 +579,6 @@ export class HUD {
       }
     }
 
-    // Local player (bright cyan/white)
     if (player) {
       const px = Math.round(player.x * sx);
       const py = Math.round(player.y * sy);
@@ -576,7 +610,6 @@ export class HUD {
       }
     }
 
-    // Expire old killfeed entries
     if (this._killEntries.length > 0) {
       const now = performance.now();
       while (this._killEntries.length > 0 && this._killEntries[0].expiresAt <= now) {
@@ -589,7 +622,6 @@ export class HUD {
       this.hitVignetteEl.classList.toggle('hidden', player.hitFlashTimer <= 0);
     }
 
-    // HP, Armor, Stamina bars (GPU transform trail for HP damage drain)
     if (this.hpFillEl && this.hpTextEl) {
       const pct = Math.max(0, Math.min(100, (player.health / player.maxHealth) * 100));
       this.hpFillEl.style.width = `${pct}%`;
@@ -616,14 +648,14 @@ export class HUD {
       this.stFillEl.classList.toggle('exhausted', Boolean(player.exhausted));
     }
 
+    this._updateActiveBuffs(player);
+
     const isCompactMobile = window.innerWidth <= 900 || window.innerHeight <= 460;
     this._updateHotbarSlots(player, isCompactMobile);
     this._updateWeaponPanel(player, isCompactMobile);
 
-    // Match / Wave banner
     this.updateMatchBanner(ctxInfo.mode || 'ffa', ctxInfo.roundState, ctxInfo.waveState, player, ctxInfo.scoreboard);
 
-    // Minimap (throttled to ~10Hz)
     this._minimapAccum += dt;
     if (this._minimapAccum >= 0.1) {
       this._minimapAccum = 0;

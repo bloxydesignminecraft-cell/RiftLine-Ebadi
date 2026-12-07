@@ -1,5 +1,5 @@
-import { CUSTOM_MAPS } from '../world/custom_map.js?v=25';
-import { PLAYER_CLASSES, getPlayerSprite } from '../sprites.js?v=20';
+import { CUSTOM_MAPS } from '../world/custom_map.js?v=30';
+import { PLAYER_CLASSES, getPlayerSprite } from '../sprites.js?v=30';
 
 export const MENU_MAPS = [
   { ...CUSTOM_MAPS.map1, img: CUSTOM_MAPS.map1.previewUrl },
@@ -112,7 +112,6 @@ export class MainMenu {
     }
   }
 
-  // Detect WebP support via canvas + menu_manifest.json (zero 404s when WebP not yet built)
   _supportsWebp() {
     try {
       const c = document.createElement('canvas');
@@ -155,7 +154,6 @@ export class MainMenu {
     this._loadSideArtIfDesktop();
   }
 
-  // Only download heavy side art on wide desktop screens (الف-۱۹)
   _loadSideArtIfDesktop() {
     if (window.innerWidth <= 900) return;
     document.querySelectorAll('.menu-side-art[data-src]').forEach((img) => {
@@ -171,7 +169,6 @@ export class MainMenu {
     });
   }
 
-  // Hide Fullscreen buttons on iOS/Safari where Fullscreen API is unavailable & show PWA hint (الف-۸)
   _checkFullscreenSupport() {
     const el = document.documentElement;
     const supported = Boolean(el.requestFullscreen || el.webkitRequestFullscreen);
@@ -317,7 +314,6 @@ export class MainMenu {
         this._updateNameValidation(true);
       });
       this.nameInputEl.addEventListener('focus', () => {
-        // Ensure name input & Continue button stay visible above mobile soft keyboard (الف-۳)
         setTimeout(() => {
           this.nameInputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 250);
@@ -473,7 +469,6 @@ export class MainMenu {
     const map = MENU_MAPS.find((m) => m.id === this.selectedMapId) || MENU_MAPS[0];
     const url = (this.serverUrlInputEl?.value || this.game.net.serverUrl).trim();
 
-    // Check if room appears full before connecting
     if (Number(this.roomCounts[map.id] || 0) >= this.maxPlayersPerRoom) {
       if (this.deployStatusEl) {
         this.deployStatusEl.textContent = `Room ${map.name} is full (${this.maxPlayersPerRoom}/${this.maxPlayersPerRoom}). Try another map or play offline.`;
@@ -536,7 +531,7 @@ export class MainMenu {
       if (settled) return;
       settled = true;
       cleanupHooks();
-      this.game.net.disconnect(); // Stop reconnect retries while still in menu!
+      this.game.net.disconnect();
       if (this.deployStatusEl) {
         this.deployStatusEl.textContent = 'Server is waking up or unreachable. Retry or play offline.';
         this.deployStatusEl.className = 'menu-deploy-status error';
@@ -575,14 +570,12 @@ export class MainMenu {
       await this.game.loadCustomMap(chosenMap.id).catch(() => {});
     }
     this.close();
-    // Show story intro banner (ج-۸)
     this.game.hud.showCenterBanner(
       `${chosenMap.name.toUpperCase()} — ${chosenMap.modeLabel}`,
       chosenMap.storyFa || chosenMap.story,
       3.8,
       chosenMap.mode === 'coop_zombies' ? '#58e076' : '#4fd2ff'
     );
-    // Show first-time 10s tutorial if never seen (د-۵)
     this.game.maybeShowTutorial();
   }
 
@@ -597,7 +590,6 @@ export class MainMenu {
       this.rootEl.classList.add('ui-fade-in');
     }
     if (this.hudEl) this.hudEl.classList.add('hidden');
-    // Restart menu rain animation every time menu opens (الف-۱۷)
     this._startMenuRain();
   }
 

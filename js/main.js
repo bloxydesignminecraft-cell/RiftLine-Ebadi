@@ -1,5 +1,5 @@
-﻿import { Game } from './game.js?v=25';
-import { createSpriteAtlas, loadArtAtlas } from './sprites.js?v=20';
+﻿import { Game } from './game.js?v=30';
+import { createSpriteAtlas, loadArtAtlas } from './sprites.js?v=30';
 
 window.addEventListener('DOMContentLoaded', async () => {
   const canvas = document.getElementById('game-canvas');

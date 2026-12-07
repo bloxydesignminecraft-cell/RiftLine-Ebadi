@@ -1,8 +1,8 @@
-import { GAME_CONFIG } from './config.js?v=25';
-import { PLAYER_CLASSES, getPlayerSprite, normalizeDir } from './sprites.js?v=20';
-import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=25';
+import { GAME_CONFIG } from './config.js?v=30';
+import { PLAYER_CLASSES, getPlayerSprite, normalizeDir } from './sprites.js?v=30';
+import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=30';
 
-const MAX_STACK = 12;
+const BASE_MAX_STACK = 12;
 const SINGLE_STACK = new Set([
   'pistol', 'revolver', 'shotgun', 'double_barrel', 'smg',
   'assault_rifle', 'ak_rifle', 'sniper', 'hunting_rifle',
@@ -34,7 +34,8 @@ export function dir8ToVector(dir) {
 
 /**
  * Player entity: 24x24 8-direction sprite, analog movement, sprint stamina,
- * 360° aiming, spawn shield, downed/revive state, and server-synced loadout.
+ * 360° aiming, spawn shield, downed/revive state, server-synced loadout,
+ * and REAL active gear & tactical item buffs.
  */
 export class Player {
   constructor(x, y) {
@@ -57,7 +58,7 @@ export class Player {
     this.idleTimer = 0;
     this.flyMode = false;
 
-    // Sprint stamina (د-۱)
+    // Sprint stamina
     this.stamina = GAME_CONFIG.sprint.maxStamina;
     this.maxStamina = GAME_CONFIG.sprint.maxStamina;
     this.staminaRegenDelay = 0;
@@ -71,10 +72,19 @@ export class Player {
     this.downed = false;
     this.reviveProgress = 0;
     this.shieldTimer = 0;
+
+    // Active timed item buffs & persistent gear (until death)
     this.stimTimer = 0;
     this.gasMaskTimer = 0;
     this.nightVisionTimer = 0;
+    this.regenTimer = 0;
+    this.regenRate = GAME_CONFIG.loot.antisepticRegenPerSec || 3;
+    this.traumaTimer = 0;
+    this.hasHelmet = false;
+    this.hasKevlar = false;
+    this.hasAmmoBelt = false;
     this.backpackLevel = 0;
+
     this.hitFlashTimer = 0;
     this.hitShakeTimer = 0;
     this.deathTimer = 0;
@@ -122,20 +132,32 @@ export class Player {
     }
   }
 
+  _resetGearAndBuffs() {
+    this.maxHealth = 100;
+    this.maxArmor = 50;
+    this.stimTimer = 0;
+    this.gasMaskTimer = 0;
+    this.nightVisionTimer = 0;
+    this.regenTimer = 0;
+    this.traumaTimer = 0;
+    this.hasHelmet = false;
+    this.hasKevlar = false;
+    this.hasAmmoBelt = false;
+    this.backpackLevel = 0;
+  }
+
   respawn(x, y, shieldSec = GAME_CONFIG.ffa.spawnShieldSec) {
     this.x = x;
     this.y = y;
     this.alive = true;
     this.downed = false;
     this.reviveProgress = 0;
+    this._resetGearAndBuffs();
     this.health = this.maxHealth;
     this.armor = this.maxArmor;
     this.stamina = this.maxStamina;
     this.exhausted = false;
     this.shieldTimer = Math.max(0, shieldSec);
-    this.stimTimer = 0;
-    this.gasMaskTimer = 0;
-    this.nightVisionTimer = 0;
     this.hitFlashTimer = 0;
     this.hitShakeTimer = 0;
     this.deathTimer = 0;
@@ -144,15 +166,26 @@ export class Player {
   }
 
   syncFromServer(msg) {
-    if (msg.hp !== undefined) this.health = msg.hp;
     if (msg.maxHp !== undefined) this.maxHealth = msg.maxHp;
-    if (msg.armor !== undefined) this.armor = msg.armor;
+    if (msg.hp !== undefined) this.health = msg.hp;
     if (msg.maxArmor !== undefined) this.maxArmor = msg.maxArmor;
+    if (msg.armor !== undefined) this.armor = msg.armor;
     if (msg.score !== undefined) this.score = msg.score;
     if (msg.kills !== undefined) this.kills = msg.kills;
     if (msg.deaths !== undefined) this.deaths = msg.deaths;
     if (msg.streak !== undefined) this.streak = msg.streak;
     if (msg.zombieKills !== undefined) this.zombieKills = msg.zombieKills;
+
+    // Sync equipped gear & remaining buff durations
+    if (msg.hasHelmet !== undefined) this.hasHelmet = Boolean(msg.hasHelmet);
+    if (msg.hasKevlar !== undefined) this.hasKevlar = Boolean(msg.hasKevlar);
+    if (msg.hasAmmoBelt !== undefined) this.hasAmmoBelt = Boolean(msg.hasAmmoBelt);
+    if (msg.backpackLevel !== undefined) this.backpackLevel = Number(msg.backpackLevel) || 0;
+    if (typeof msg.stimMs === 'number') this.stimTimer = Math.max(0, msg.stimMs / 1000);
+    if (typeof msg.gasMaskMs === 'number') this.gasMaskTimer = Math.max(0, msg.gasMaskMs / 1000);
+    if (typeof msg.nightVisionMs === 'number') this.nightVisionTimer = Math.max(0, msg.nightVisionMs / 1000);
+    if (typeof msg.regenMs === 'number') this.regenTimer = Math.max(0, msg.regenMs / 1000);
+    if (typeof msg.traumaMs === 'number') this.traumaTimer = Math.max(0, msg.traumaMs / 1000);
 
     if (msg.ammo && typeof msg.ammo === 'object') {
       for (const [wid, st] of Object.entries(msg.ammo)) {
@@ -169,7 +202,6 @@ export class Player {
           this.addItem(wid, 1);
         }
       }
-      // Remove weapons not owned on server (e.g. after round reset)
       for (let i = 0; i < this.hotbar.length; i++) {
         const s = this.hotbar[i];
         if (s && s.id !== 'grenade' && WEAPONS[s.id] && !msg.weapons.includes(s.id)) {
@@ -187,6 +219,52 @@ export class Player {
         this.hotbar[gIdx] = null;
       }
     }
+  }
+
+  getMaxGrenades() {
+    return this.backpackLevel > 0 ? GAME_CONFIG.loot.backpackMaxGrenades || 16 : BASE_MAX_STACK;
+  }
+
+  getReloadMultiplier() {
+    let mult = 1.0;
+    if (this.hasAmmoBelt) mult *= GAME_CONFIG.loot.ammoBeltReloadMult || 0.70;
+    if (this.stimTimer > 0) mult *= GAME_CONFIG.loot.stimpakReloadMult || 0.80;
+    return Math.max(0.45, mult);
+  }
+
+  /**
+   * Apply incoming damage in offline mode using all real item protections:
+   * - Combat Helmet: -15% incoming damage
+   * - Trauma Pouch buffer: -25% incoming damage for 4s
+   * - Gas Mask: -75% Spitter Acid damage, -45% Grenade blast damage
+   * - Kevlar Vest: 70% armor absorption instead of 50%
+   */
+  applyIncomingDamage(rawDmg, damageType = 'bullet') {
+    let dmg = rawDmg;
+    if (this.hasHelmet) {
+      dmg *= 1 - (GAME_CONFIG.loot.helmetDamageReduction || 0.15);
+    }
+    if (this.traumaTimer > 0) {
+      dmg *= 1 - (GAME_CONFIG.loot.traumaResistReduction || 0.25);
+    }
+    if (this.gasMaskTimer > 0) {
+      if (damageType === 'spitter_acid') {
+        dmg *= 1 - (GAME_CONFIG.loot.gasMaskAcidReduction || 0.75);
+      } else if (damageType === 'grenade') {
+        dmg *= 1 - (GAME_CONFIG.loot.gasMaskBlastReduction || 0.45);
+      }
+    }
+    dmg = Math.max(1, Math.round(dmg));
+
+    let armorAbsorb = 0;
+    if (this.armor > 0) {
+      const absorbRatio = this.hasKevlar ? GAME_CONFIG.loot.kevlarAbsorbRatio || 0.70 : 0.50;
+      armorAbsorb = Math.min(this.armor, Math.ceil(dmg * absorbRatio));
+      this.armor = Math.max(0, this.armor - armorAbsorb);
+    }
+    const hpDmg = Math.max(1, dmg - armorAbsorb);
+    this.health = Math.max(0, this.health - hpDmg);
+    return { totalDmg: dmg, hpDmg, armorAbsorb };
   }
 
   hasItem(itemId) {
@@ -251,10 +329,11 @@ export class Player {
     const st = this.ammo[w.id];
     if (!st || st.mag >= w.magSize || st.reserve <= 0) return false;
 
+    const effReload = w.reloadTime * this.getReloadMultiplier();
     this.reloading = true;
     this.reloadWeaponId = w.id;
-    this.reloadDuration = w.reloadTime;
-    this.reloadTimer = w.reloadTime;
+    this.reloadDuration = effReload;
+    this.reloadTimer = effReload;
     if (audio) audio.play('reload_full', 0.9, 0.03, 120);
     return true;
   }
@@ -280,7 +359,8 @@ export class Player {
 
     if (w.category === 'melee') {
       this.triggerSwing();
-      this.fireCooldown = w.fireRate;
+      const stimRate = this.stimTimer > 0 ? 0.82 : 1.0;
+      this.fireCooldown = w.fireRate * stimRate;
       this.shootAnimTimer = 0.14;
       if (audio) audio.play('weapon_draw', 0.65, 0.08);
       return { type: 'melee', weaponId: w.id, x: this.x, y: this.y, angle: this.aimAngle, range: w.range || 28, damage: w.damage || 24 };
@@ -316,7 +396,10 @@ export class Player {
     this.shootAnimTimer = 0.11;
 
     const pivot = this.getWeaponPivot();
-    const spreadMult = this.isSprinting ? GAME_CONFIG.sprint.spreadMult : 1.0;
+    let spreadMult = this.isSprinting ? GAME_CONFIG.sprint.spreadMult : 1.0;
+    if (this.nightVisionTimer > 0) {
+      spreadMult *= GAME_CONFIG.loot.nightVisionSpreadMult || 0.80;
+    }
     const res = combat.fireWeapon(pivot.x, pivot.y, this.aimAngle, w.id, 'local', null, audio, this, spreadMult);
     const handledByJuice = juice && res && juice.onShoot(w.id, res.muzzleX, res.muzzleY, this.aimAngle, camera, true);
     if (camera && !handledByJuice) camera.triggerShake(w.shake, 0.08);
@@ -330,7 +413,7 @@ export class Player {
   addItem(itemId, count = 1) {
     let remaining = count;
     const isSingle = SINGLE_STACK.has(itemId);
-    const maxStack = isSingle ? 1 : MAX_STACK;
+    const maxStack = isSingle ? 1 : itemId === 'grenade' ? this.getMaxGrenades() : BASE_MAX_STACK;
 
     if (!isSingle) {
       for (let i = 0; i < this.hotbar.length && remaining > 0; i++) {
@@ -374,13 +457,21 @@ export class Player {
     this.dir = vectorToDir8(Math.cos(angle), Math.sin(angle));
   }
 
-  update(dt, input, chunkManager) {
+  update(dt, input, chunkManager, isOnline = false) {
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     if (this.hitShakeTimer > 0) this.hitShakeTimer = Math.max(0, this.hitShakeTimer - dt);
     if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
     if (this.stimTimer > 0) this.stimTimer = Math.max(0, this.stimTimer - dt);
     if (this.gasMaskTimer > 0) this.gasMaskTimer = Math.max(0, this.gasMaskTimer - dt);
     if (this.nightVisionTimer > 0) this.nightVisionTimer = Math.max(0, this.nightVisionTimer - dt);
+    if (this.traumaTimer > 0) this.traumaTimer = Math.max(0, this.traumaTimer - dt);
+
+    if (this.regenTimer > 0) {
+      this.regenTimer = Math.max(0, this.regenTimer - dt);
+      if (!isOnline && this.alive && !this.downed && this.health < this.maxHealth) {
+        this.health = Math.min(this.maxHealth, this.health + this.regenRate * dt);
+      }
+    }
 
     if (!this.alive || this.downed) {
       this.deathTimer += dt;
@@ -419,23 +510,30 @@ export class Player {
 
     this.moving = dx !== 0 || dy !== 0;
 
-    // Sprint stamina logic (د-۱)
+    // Sprint stamina logic (Stimpak gives zero stamina drain; Gas Mask gives 1.5x stamina regen)
     const sprintCfg = GAME_CONFIG.sprint;
-    const wantsSprint = this.moving && input.isDown('sprint') && !this.exhausted && this.stamina > 0;
+    const stimActive = this.stimTimer > 0;
+    const wantsSprint = this.moving && input.isDown('sprint') && (!this.exhausted || stimActive) && (this.stamina > 0 || stimActive);
     if (wantsSprint) {
       this.isSprinting = true;
-      this.stamina = Math.max(0, this.stamina - sprintCfg.drainPerSec * dt);
-      this.staminaRegenDelay = sprintCfg.regenDelay;
-      if (this.stamina <= 0) {
-        this.exhausted = true;
-        this.isSprinting = false;
+      if (!stimActive) {
+        this.stamina = Math.max(0, this.stamina - sprintCfg.drainPerSec * dt);
+        this.staminaRegenDelay = sprintCfg.regenDelay;
+        if (this.stamina <= 0) {
+          this.exhausted = true;
+          this.isSprinting = false;
+        }
+      } else {
+        this.stamina = this.maxStamina;
+        this.exhausted = false;
       }
     } else {
       this.isSprinting = false;
-      if (this.staminaRegenDelay > 0) {
+      if (this.staminaRegenDelay > 0 && !stimActive) {
         this.staminaRegenDelay = Math.max(0, this.staminaRegenDelay - dt);
       } else if (this.stamina < this.maxStamina) {
-        this.stamina = Math.min(this.maxStamina, this.stamina + sprintCfg.regenPerSec * dt);
+        const maskRegenMult = this.gasMaskTimer > 0 ? GAME_CONFIG.loot.gasMaskStaminaRegenMult || 1.5 : 1.0;
+        this.stamina = Math.min(this.maxStamina, this.stamina + sprintCfg.regenPerSec * maskRegenMult * dt);
         if (this.exhausted && this.stamina >= sprintCfg.exhaustedThreshold) {
           this.exhausted = false;
         }
@@ -449,7 +547,7 @@ export class Player {
       }
 
       const len = Math.hypot(dx, dy) || 1;
-      const stimMult = this.stimTimer > 0 ? 1.18 : 1.0;
+      const stimMult = stimActive ? GAME_CONFIG.loot.stimpakSpeedMult || 1.22 : 1.0;
       const speedMult = (this.isSprinting ? sprintCfg.speedMult : 1.0) * stimMult * analogMag;
       const vx = (dx / len) * this.speed * speedMult * dt;
       const vy = (dy / len) * this.speed * speedMult * dt;
@@ -533,7 +631,7 @@ export class Player {
       return;
     }
 
-    // Spawn shield blink & ring (الف-۱۳)
+    // Spawn shield blink & ring
     const shielded = this.shieldTimer > 0;
     const blinkAlpha = shielded && Math.sin(animTime * 22) > 0 ? 0.55 : 1.0;
 
@@ -587,6 +685,15 @@ export class Player {
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(Math.round(this.x - camX), Math.round(this.y - 10 - camY), 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (this.stimTimer > 0) {
+      // Subtle emerald adrenaline aura while Stimpak is active
+      ctx.save();
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(Math.round(this.x - camX), Math.round(this.y - 10 - camY), 10 + Math.sin(animTime * 12) * 0.8, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }

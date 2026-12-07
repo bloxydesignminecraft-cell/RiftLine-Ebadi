@@ -91,99 +91,69 @@ const MAP_FILES = {
   map3: 'map3/map4_industrial_data.json',
 };
 
-const WEAPON_CASE_TABLE = [
-  { id: 'ak_rifle', w: 18 },
-  { id: 'assault_rifle', w: 18 },
-  { id: 'sniper', w: 12 },
-  { id: 'hunting_rifle', w: 12 },
-  { id: 'shotgun', w: 12 },
-  { id: 'double_barrel', w: 10 },
-  { id: 'smg', w: 10 },
-  { id: 'crossbow', w: 8 },
-];
+const MASTER_DROP_TABLE = Array.isArray(CONFIG.loot.dropTable)
+  ? CONFIG.loot.dropTable
+  : [
+      { id: 'ammo_pack', kind: 'item', power: 10, w: 95 },
+      { id: 'bandage', kind: 'item', power: 15, w: 80 },
+      { id: 'armor_plate', kind: 'item', power: 20, w: 72 },
+      { id: 'pistol', kind: 'weapon', power: 22, w: 62 },
+      { id: 'knife', kind: 'weapon', power: 25, w: 56 },
+      { id: 'medkit', kind: 'item', power: 32, w: 50 },
+      { id: 'antiseptic', kind: 'item', power: 35, w: 46 },
+      { id: 'bow', kind: 'weapon', power: 38, w: 43 },
+      { id: 'axe', kind: 'weapon', power: 42, w: 40 },
+      { id: 'revolver', kind: 'weapon', power: 46, w: 38 },
+      { id: 'smg', kind: 'weapon', power: 52, w: 36 },
+      { id: 'shotgun', kind: 'weapon', power: 55, w: 34 },
+      { id: 'combat_helmet', kind: 'item', power: 58, w: 32 },
+      { id: 'gas_mask', kind: 'item', power: 60, w: 30 },
+      { id: 'night_vision', kind: 'item', power: 62, w: 29 },
+      { id: 'double_barrel', kind: 'weapon', power: 65, w: 28 },
+      { id: 'ammo_belt', kind: 'item', power: 70, w: 27 },
+      { id: 'stimpak', kind: 'item', power: 72, w: 26 },
+      { id: 'crossbow', kind: 'weapon', power: 75, w: 25 },
+      { id: 'grenade', kind: 'weapon', power: 78, w: 24 },
+      { id: 'ak_rifle', kind: 'weapon', power: 82, w: 23 },
+      { id: 'backpack', kind: 'item', power: 85, w: 21 },
+      { id: 'assault_rifle', kind: 'weapon', power: 88, w: 20 },
+      { id: 'trauma_pouch', kind: 'item', power: 90, w: 18 },
+      { id: 'hunting_rifle', kind: 'weapon', power: 92, w: 17 },
+      { id: 'kevlar_vest', kind: 'item', power: 96, w: 15 },
+      { id: 'sniper', kind: 'weapon', power: 100, w: 13 },
+    ];
 
-const CHEST_TABLE = [
-  { id: 'smg', w: 12 },
-  { id: 'shotgun', w: 11 },
-  { id: 'revolver', w: 10 },
-  { id: 'assault_rifle', w: 10 },
-  { id: 'ak_rifle', w: 10 },
-  { id: 'double_barrel', w: 8 },
-  { id: 'hunting_rifle', w: 7 },
-  { id: 'sniper', w: 6 },
-  { id: 'bow', w: 6 },
-  { id: 'crossbow', w: 5 },
-  { id: 'axe', w: 5 },
-  { id: 'grenade', w: 8 },
-  { id: 'kevlar_vest', w: 6 },
-  { id: 'combat_helmet', w: 6 },
-  { id: 'trauma_pouch', w: 5 },
-  { id: 'night_vision', w: 4 },
-  { id: 'gas_mask', w: 4 },
-];
+const WEAPON_DROP_TABLE = MASTER_DROP_TABLE.filter((e) => e.kind === 'weapon');
+const ITEM_DROP_TABLE = MASTER_DROP_TABLE.filter((e) => e.kind === 'item');
 
-const CRATE_TABLE = [
-  { id: 'ammo_pack', w: 20 },
-  { id: 'ammo_belt', w: 8 },
-  { id: 'bandage', w: 14 },
-  { id: 'medkit', w: 10 },
-  { id: 'armor_plate', w: 10 },
-  { id: 'stimpak', w: 8 },
-  { id: 'antiseptic', w: 6 },
-  { id: 'backpack', w: 5 },
-  { id: 'knife', w: 6 },
-  { id: 'revolver', w: 6 },
-  { id: 'bow', w: 6 },
-  { id: 'grenade', w: 10 },
-  { id: 'smg', w: 6 },
-];
-
-const RANDOM_SPAWN_TABLE = [
-  { id: 'ammo_pack', w: 18 },
-  { id: 'ammo_belt', w: 6 },
-  { id: 'bandage', w: 12 },
-  { id: 'medkit', w: 10 },
-  { id: 'armor_plate', w: 10 },
-  { id: 'combat_helmet', w: 5 },
-  { id: 'kevlar_vest', w: 4 },
-  { id: 'stimpak', w: 6 },
-  { id: 'antiseptic', w: 4 },
-  { id: 'gas_mask', w: 3 },
-  { id: 'night_vision', w: 3 },
-  { id: 'backpack', w: 4 },
-  { id: 'revolver', w: 6 },
-  { id: 'smg', w: 6 },
-  { id: 'shotgun', w: 6 },
-  { id: 'double_barrel', w: 5 },
-  { id: 'assault_rifle', w: 5 },
-  { id: 'ak_rifle', w: 5 },
-  { id: 'hunting_rifle', w: 4 },
-  { id: 'bow', w: 5 },
-  { id: 'crossbow', w: 4 },
-  { id: 'knife', w: 4 },
-  { id: 'axe', w: 4 },
-  { id: 'grenade', w: 6 },
-  { id: 'sniper', w: 3 },
-];
-
-const ZOMBIE_DROP_TABLE = [
-  { id: 'ammo_pack', w: 30 },
-  { id: 'ammo_belt', w: 8 },
-  { id: 'medkit', w: 20 },
-  { id: 'bandage', w: 14 },
-  { id: 'armor_plate', w: 14 },
-  { id: 'stimpak', w: 6 },
-  { id: 'grenade', w: 8 },
-];
-
-function weightedPick(entries) {
-  const total = entries.reduce((s, e) => s + e.w, 0);
+function weightedPick(entries, excludeId = null) {
+  const pool = excludeId ? entries.filter((e) => e.id !== excludeId) : entries;
+  const list = pool.length > 0 ? pool : entries;
+  const total = list.reduce((s, e) => s + e.w, 0);
   let r = Math.random() * total;
-  for (const e of entries) {
+  for (const e of list) {
     r -= e.w;
     if (r <= 0) return e.id;
   }
-  return entries[0].id;
+  return list[0].id;
+}
+
+function baseAmmoGrantForWeapon(wid) {
+  if (wid === 'sniper' || wid === 'hunting_rifle') return 8;
+  if (wid === 'shotgun' || wid === 'double_barrel') return 10;
+  if (wid === 'bow' || wid === 'crossbow') return 10;
+  if (wid === 'revolver') return 12;
+  return 30;
+}
+
+function grantAmmoToOwnedGuns(p, mult = 1) {
+  const packMult = (p.backpackLevel || 0) > 0 ? CONFIG.loot.backpackPickupBonusMult || 1.5 : 1.0;
+  for (const wid of p.ownedWeapons) {
+    if (p.ammo[wid]) {
+      const add = Math.round(baseAmmoGrantForWeapon(wid) * mult * packMult);
+      p.ammo[wid].reserve += add;
+    }
+  }
 }
 
 function sanitizeName(raw, fallbackId) {
@@ -530,16 +500,19 @@ function openRoomContainer(room, c, openerId = null) {
 
   const newDrops = [];
   if (c.kind === 'weapons_case') {
-    newDrops.push(spawnRoomDrop(room, c.cx, c.cy, weightedPick(WEAPON_CASE_TABLE), 1, true));
-    newDrops.push(spawnRoomDrop(room, c.cx, c.cy, 'ammo_pack', 1, true));
+    const wid = weightedPick(WEAPON_DROP_TABLE);
+    const iid = weightedPick(ITEM_DROP_TABLE);
+    newDrops.push(spawnRoomDrop(room, c.cx, c.cy, wid, wid === 'grenade' ? 2 : 1, true));
+    newDrops.push(spawnRoomDrop(room, c.cx, c.cy, iid, 1, true));
   } else if (c.kind === 'chest') {
-    const first = weightedPick(CHEST_TABLE);
+    const first = weightedPick(MASTER_DROP_TABLE);
     newDrops.push(spawnRoomDrop(room, c.cx, c.cy, first, first === 'grenade' ? 2 : 1, true));
-    if (Math.random() < 0.55) {
-      newDrops.push(spawnRoomDrop(room, c.cx, c.cy, Math.random() < 0.55 ? 'ammo_pack' : 'medkit', 1, true));
+    if (Math.random() < 0.75) {
+      const second = weightedPick(MASTER_DROP_TABLE, first);
+      newDrops.push(spawnRoomDrop(room, c.cx, c.cy, second, second === 'grenade' ? 2 : 1, true));
     }
   } else {
-    const item = weightedPick(CRATE_TABLE);
+    const item = weightedPick(MASTER_DROP_TABLE);
     newDrops.push(spawnRoomDrop(room, c.cx, c.cy, item, item === 'grenade' ? 2 : 1, true));
   }
 
@@ -561,7 +534,7 @@ function spawnRandomGroundLoot(room, count = 1) {
       const rx = pad + Math.random() * (map.widthPx - pad * 2);
       const ry = pad + Math.random() * (map.heightPx - pad * 2);
       if (!map.isSolidAt(rx - 6, ry - 6, 12, 12)) {
-        const itemId = weightedPick(RANDOM_SPAWN_TABLE);
+        const itemId = weightedPick(MASTER_DROP_TABLE);
         const drop = spawnRoomDrop(room, rx, ry, itemId, itemId === 'grenade' ? 2 : 1, false);
         broadcast(room, { type: 'loot_spawned', drop });
         break;
@@ -771,15 +744,24 @@ function emitSystemChat(text, subtype = 'info', meta = {}) {
   });
 }
 
-function syncLocalPlayerInventory(p) {
+function syncLocalPlayerInventory(p, now = Date.now()) {
   sendSafe(
     p.ws,
     JSON.stringify({
       type: 'player_sync',
-      hp: p.hp,
+      hp: Math.round(p.hp),
       maxHp: p.maxHp,
       armor: p.armor,
       maxArmor: p.maxArmor,
+      hasHelmet: Boolean(p.hasHelmet),
+      hasKevlar: Boolean(p.hasKevlar),
+      hasAmmoBelt: Boolean(p.hasAmmoBelt),
+      backpackLevel: p.backpackLevel || 0,
+      stimMs: Math.max(0, (p.stimUntil || 0) - now),
+      gasMaskMs: Math.max(0, (p.gasMaskUntil || 0) - now),
+      nightVisionMs: Math.max(0, (p.nightVisionUntil || 0) - now),
+      regenMs: Math.max(0, (p.regenUntil || 0) - now),
+      traumaMs: Math.max(0, (p.traumaUntil || 0) - now),
       weapons: [...p.ownedWeapons],
       grenades: p.grenades,
       ammo: p.ammo,
@@ -804,8 +786,20 @@ function resetPlayerForSpawn(p, sp, now) {
   p.downed = false;
   p.reviveProgress = 0;
   p.reviverId = null;
+  p.maxHp = 100;
+  p.maxArmor = 50;
   p.hp = p.maxHp;
   p.armor = p.maxArmor;
+  p.hasHelmet = false;
+  p.hasKevlar = false;
+  p.hasAmmoBelt = false;
+  p.backpackLevel = 0;
+  p.stimUntil = 0;
+  p.gasMaskUntil = 0;
+  p.nightVisionUntil = 0;
+  p.regenUntil = 0;
+  p.regenRate = CONFIG.loot.antisepticRegenPerSec || 3;
+  p.traumaUntil = 0;
   p.respawnAt = 0;
   p.shieldUntil = now + CONFIG.spawnShieldMs;
   p.ownedWeapons = new Set(['pistol']);
@@ -820,16 +814,33 @@ function applyDamageToPlayer(room, target, rawDmg, weaponId, attacker, sourceX, 
   if (!target.alive || target.downed) return;
   if (now < (target.shieldUntil || 0)) return;
 
+  let effDmg = rawDmg;
+  if (target.hasHelmet) {
+    effDmg *= 1 - (CONFIG.loot.helmetDamageReduction || 0.15);
+  }
+  if (now < (target.traumaUntil || 0)) {
+    effDmg *= 1 - (CONFIG.loot.traumaResistReduction || 0.25);
+  }
+  if (now < (target.gasMaskUntil || 0)) {
+    if (weaponId === 'spitter_acid') {
+      effDmg *= 1 - (CONFIG.loot.gasMaskAcidReduction || 0.75);
+    } else if (weaponId === 'grenade') {
+      effDmg *= 1 - (CONFIG.loot.gasMaskBlastReduction || 0.45);
+    }
+  }
+  effDmg = Math.max(1, Math.round(effDmg));
+
   let armorAbsorb = 0;
   if (target.armor > 0) {
-    armorAbsorb = Math.min(target.armor, Math.ceil(rawDmg * 0.5));
+    const absorbRatio = target.hasKevlar ? CONFIG.loot.kevlarAbsorbRatio || 0.70 : 0.50;
+    armorAbsorb = Math.min(target.armor, Math.ceil(effDmg * absorbRatio));
     target.armor = Math.max(0, target.armor - armorAbsorb);
   }
-  const hpDmg = Math.max(1, rawDmg - armorAbsorb);
+  const hpDmg = Math.max(1, effDmg - armorAbsorb);
   target.hp = Math.max(0, target.hp - hpDmg);
 
   if (attacker && attacker.id && attacker.id !== target.id && room.players.has(attacker.id)) {
-    attacker.damageDealt += rawDmg;
+    attacker.damageDealt += effDmg;
   }
 
   broadcast(room, {
@@ -839,10 +850,12 @@ function applyDamageToPlayer(room, target, rawDmg, weaponId, attacker, sourceX, 
     attackerX: sourceX,
     attackerY: sourceY,
     weaponId,
-    dmg: rawDmg,
+    dmg: effDmg,
     armorHit: armorAbsorb > 0,
-    hp: target.hp,
+    hp: Math.round(target.hp),
+    maxHp: target.maxHp,
     armor: target.armor,
+    maxArmor: target.maxArmor,
   });
 
   if (target.hp <= 0) {
@@ -1497,13 +1510,13 @@ function damageZombie(room, z, rawDmg, weaponId, attacker) {
       attacker.score += pts;
     }
 
-    // Chance to drop loot on zombie death
+    // Chance to drop loot on zombie death using unified inverse-power drop table
     let drop = null;
     if (
       room.drops.length < CONFIG.loot.maxWorldDrops &&
       (z.type === 'boss' || Math.random() < CONFIG.zombies.dropChance)
     ) {
-      const itemId = weightedPick(ZOMBIE_DROP_TABLE);
+      const itemId = weightedPick(MASTER_DROP_TABLE);
       drop = spawnRoomDrop(room, z.x, z.y, itemId, itemId === 'grenade' ? 2 : 1, true);
     }
 
@@ -1797,6 +1810,16 @@ wss.on('connection', (ws, req) => {
         maxHp: 100,
         armor: 50,
         maxArmor: 50,
+        hasHelmet: false,
+        hasKevlar: false,
+        hasAmmoBelt: false,
+        backpackLevel: 0,
+        stimUntil: 0,
+        gasMaskUntil: 0,
+        nightVisionUntil: 0,
+        regenUntil: 0,
+        regenRate: CONFIG.loot.antisepticRegenPerSec || 3,
+        traumaUntil: 0,
         alive: true,
         downed: false,
         downedAt: 0,
@@ -1943,7 +1966,8 @@ wss.on('connection', (ws, req) => {
         const clampedX = Math.max(map.borderPx + 5, Math.min(map.widthPx - map.borderPx - 5, nx));
         const clampedY = Math.max(map.borderPx + 6, Math.min(map.heightPx - map.borderPx - 2, ny));
         const dtSec = Math.max(0.02, Math.min(1.0, (now - p.lastMoveAt) / 1000));
-        const maxAllowed = CONFIG.playerBaseSpeed * CONFIG.sprintSpeedMult * 1.7 * dtSec + 32;
+        const stimMult = now < (p.stimUntil || 0) ? CONFIG.loot.stimpakSpeedMult || 1.22 : 1.0;
+        const maxAllowed = CONFIG.playerBaseSpeed * CONFIG.sprintSpeedMult * stimMult * 1.7 * dtSec + 32;
         const dist = Math.hypot(clampedX - p.x, clampedY - p.y);
         if (dist <= maxAllowed) {
           p.x = clampedX;
@@ -2188,53 +2212,100 @@ wss.on('connection', (ws, req) => {
       if (Math.hypot(p.x - d.x, p.y - 6 - d.y) > 46) return;
 
       let picked = false;
-      if (d.itemId === 'medkit' || d.itemId === 'bandage' || d.itemId === 'trauma_pouch' || d.itemId === 'antiseptic') {
+      const cfgLoot = CONFIG.loot;
+      if (d.itemId === 'bandage') {
+        if (p.hp < p.maxHp || now >= (p.regenUntil || 0) - 1000) {
+          p.hp = Math.min(p.maxHp, p.hp + cfgLoot.bandageHeal);
+          p.regenRate = cfgLoot.bandageRegenPerSec || 3;
+          p.regenUntil = Math.max(p.regenUntil || 0, now + (cfgLoot.bandageRegenSec || 5) * 1000);
+          picked = true;
+        }
+      } else if (d.itemId === 'medkit') {
         if (p.hp < p.maxHp) {
-          const heal = d.itemId === 'bandage' ? CONFIG.loot.bandageHeal : d.itemId === 'trauma_pouch' ? CONFIG.loot.traumaHeal : d.itemId === 'antiseptic' ? CONFIG.loot.antisepticHeal : CONFIG.loot.medkitHeal;
-          p.hp = Math.min(p.maxHp, p.hp + heal);
+          p.hp = Math.min(p.maxHp, p.hp + cfgLoot.medkitHeal);
+          picked = true;
+        }
+      } else if (d.itemId === 'antiseptic') {
+        if (p.hp < p.maxHp || now >= (p.regenUntil || 0) - 5000) {
+          p.hp = Math.min(p.maxHp, p.hp + cfgLoot.antisepticHeal);
+          p.regenRate = cfgLoot.antisepticRegenPerSec || 3;
+          p.regenUntil = Math.max(p.regenUntil || 0, now + (cfgLoot.antisepticDurationSec || 25) * 1000);
+          picked = true;
+        }
+      } else if (d.itemId === 'trauma_pouch') {
+        if (p.maxHp < (cfgLoot.traumaMaxHp || 125) || p.hp < p.maxHp) {
+          if (p.maxHp < (cfgLoot.traumaMaxHp || 125)) p.maxHp = cfgLoot.traumaMaxHp || 125;
+          p.hp = Math.min(p.maxHp, p.hp + cfgLoot.traumaHeal);
+          p.traumaUntil = Math.max(p.traumaUntil || 0, now + (cfgLoot.traumaResistSec || 4) * 1000);
           picked = true;
         }
       } else if (d.itemId === 'stimpak') {
-        p.hp = Math.min(p.maxHp, p.hp + CONFIG.loot.stimpakHeal);
+        p.hp = Math.min(p.maxHp, p.hp + cfgLoot.stimpakHeal);
+        p.stimUntil = now + (cfgLoot.stimpakDurationSec || 12) * 1000;
         picked = true;
       } else if (d.itemId === 'armor_plate') {
         if (p.armor < p.maxArmor) {
-          p.armor = Math.min(p.maxArmor, p.armor + CONFIG.loot.armorPlateAmount);
+          p.armor = Math.min(p.maxArmor, p.armor + cfgLoot.armorPlateAmount);
           picked = true;
         }
       } else if (d.itemId === 'combat_helmet') {
-        if (p.maxArmor < CONFIG.loot.helmetMaxArmor) p.maxArmor = CONFIG.loot.helmetMaxArmor;
-        if (p.armor < p.maxArmor) {
-          p.armor = Math.min(p.maxArmor, p.armor + CONFIG.loot.helmetArmorAmount);
+        const canUpgrade = !p.hasHelmet || p.maxArmor < cfgLoot.helmetMaxArmor || p.armor < p.maxArmor;
+        if (canUpgrade) {
+          p.hasHelmet = true;
+          if (p.maxArmor < cfgLoot.helmetMaxArmor) p.maxArmor = cfgLoot.helmetMaxArmor;
+          p.armor = Math.min(p.maxArmor, p.armor + cfgLoot.helmetArmorAmount);
           picked = true;
         }
       } else if (d.itemId === 'kevlar_vest') {
-        if (p.maxArmor < CONFIG.loot.kevlarMaxArmor) p.maxArmor = CONFIG.loot.kevlarMaxArmor;
-        if (p.armor < p.maxArmor) {
-          p.armor = Math.min(p.maxArmor, p.armor + CONFIG.loot.kevlarArmorAmount);
+        const canUpgrade = !p.hasKevlar || p.maxArmor < cfgLoot.kevlarMaxArmor || p.armor < p.maxArmor;
+        if (canUpgrade) {
+          p.hasKevlar = true;
+          if (p.maxArmor < cfgLoot.kevlarMaxArmor) p.maxArmor = cfgLoot.kevlarMaxArmor;
+          p.armor = Math.min(p.maxArmor, p.armor + cfgLoot.kevlarArmorAmount);
           picked = true;
         }
-      } else if (d.itemId === 'gas_mask' || d.itemId === 'night_vision') {
+      } else if (d.itemId === 'gas_mask') {
+        p.gasMaskUntil = now + (cfgLoot.gasMaskDurationSec || 60) * 1000;
         picked = true;
-      } else if (d.itemId === 'ammo_pack' || d.itemId === 'ammo_belt' || d.itemId === 'backpack') {
-        const mult = d.itemId === 'ammo_belt' ? 2 : 1;
-        for (const wid of p.ownedWeapons) {
-          if (p.ammo[wid]) {
-            const baseAdd = wid === 'sniper' || wid === 'hunting_rifle' ? 8 : wid === 'shotgun' || wid === 'double_barrel' ? 10 : wid === 'bow' || wid === 'crossbow' ? 12 : 30;
-            p.ammo[wid].reserve += baseAdd * mult;
-          }
+      } else if (d.itemId === 'night_vision') {
+        p.nightVisionUntil = now + (cfgLoot.nightVisionDurationSec || 60) * 1000;
+        picked = true;
+      } else if (d.itemId === 'ammo_pack') {
+        grantAmmoToOwnedGuns(p, 1.0);
+        picked = true;
+      } else if (d.itemId === 'ammo_belt') {
+        p.hasAmmoBelt = true;
+        grantAmmoToOwnedGuns(p, cfgLoot.ammoBeltMult || 2.5);
+        const maxG = (p.backpackLevel || 0) > 0 ? cfgLoot.backpackMaxGrenades || 16 : 12;
+        p.grenades = Math.min(maxG, p.grenades + (cfgLoot.ammoBeltGrenades || 1));
+        picked = true;
+      } else if (d.itemId === 'backpack') {
+        if ((p.backpackLevel || 0) < (cfgLoot.backpackMaxLevels || 2)) {
+          p.backpackLevel = (p.backpackLevel || 0) + 1;
+          p.maxHp += cfgLoot.backpackHpBonus || 15;
+          p.hp = Math.min(p.maxHp, p.hp + (cfgLoot.backpackHpBonus || 15));
         }
+        grantAmmoToOwnedGuns(p, cfgLoot.backpackAmmoMult || 1.5);
+        const maxG = cfgLoot.backpackMaxGrenades || 16;
+        p.grenades = Math.min(maxG, p.grenades + (cfgLoot.backpackGrenades || 2));
         picked = true;
       } else if (d.itemId === 'grenade') {
-        p.grenades = Math.min(12, p.grenades + (d.count || 2));
+        const maxG = (p.backpackLevel || 0) > 0 ? cfgLoot.backpackMaxGrenades || 16 : 12;
+        p.grenades = Math.min(maxG, p.grenades + (d.count || 2));
         picked = true;
       } else if (CONFIG.weapons[d.itemId]) {
+        const def = CONFIG.weapons[d.itemId];
         if (p.ownedWeapons.has(d.itemId)) {
-          const add = d.itemId === 'sniper' || d.itemId === 'hunting_rifle' ? 6 : d.itemId === 'shotgun' || d.itemId === 'double_barrel' ? 8 : 24;
-          if (p.ammo[d.itemId]) p.ammo[d.itemId].reserve += add;
+          if (def.category === 'melee') {
+            const maxG = (p.backpackLevel || 0) > 0 ? cfgLoot.backpackMaxGrenades || 16 : 12;
+            p.grenades = Math.min(maxG, p.grenades + 1);
+          } else {
+            const packMult = (p.backpackLevel || 0) > 0 ? cfgLoot.backpackPickupBonusMult || 1.5 : 1.0;
+            const add = Math.round(baseAmmoGrantForWeapon(d.itemId) * packMult);
+            if (p.ammo[d.itemId]) p.ammo[d.itemId].reserve += add;
+          }
         } else {
           p.ownedWeapons.add(d.itemId);
-          const def = CONFIG.weapons[d.itemId];
           if (def.category !== 'melee' && p.ammo[d.itemId] && p.ammo[d.itemId].mag === 0 && p.ammo[d.itemId].reserve === 0) {
             p.ammo[d.itemId] = { mag: def.magSize, reserve: def.startReserve };
           }
@@ -2315,8 +2386,11 @@ setInterval(() => {
   for (const room of rooms.values()) {
     if (room.players.size === 0) continue;
 
-    // Auto-respawn dead players once server timer elapses
+    // Auto-respawn dead players & tick server-side HP regen (Bandage / Antiseptic)
     for (const p of room.players.values()) {
+      if (p.alive && !p.downed && now < (p.regenUntil || 0) && p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + (p.regenRate || 3) * 0.05);
+      }
       if (!p.alive && !p.downed && p.respawnAt > 0 && now >= p.respawnAt) {
         if (room.mode === 'ffa' || room.coop.phase !== 'gameover') {
           respawnPlayerAuthoritative(room, p);
