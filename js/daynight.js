@@ -137,7 +137,10 @@ export class DayNightCycle {
     };
 
     // Player visibility halo
-    punchLight(player.x - camX, player.y - 10 - camY, 86, 0.8);
+    const nvActive = player && player.nightVisionTimer > 0;
+    const playerLightR = nvActive ? 165 : 86;
+    const playerLightStrength = nvActive ? 0.96 : 0.8;
+    punchLight(player.x - camX, player.y - 10 - camY, playerLightR, playerLightStrength);
 
     const baseFlicker = Math.sin(animTime * 9.5) * 1.8 + Math.cos(animTime * 15) * 0.9;
     const lights = Array.isArray(lightObjects) ? lightObjects : [];

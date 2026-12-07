@@ -160,6 +160,16 @@ export class Input {
 
   _bindEvents() {
     window.addEventListener('keydown', (e) => {
+      // Lock browser zoom hotkeys (Ctrl/Cmd + / - / = / 0)
+      if ((e.ctrlKey || e.metaKey) && (
+        e.code === 'Equal' || e.code === 'Minus' ||
+        e.code === 'NumpadAdd' || e.code === 'NumpadSubtract' ||
+        e.code === 'Digit0' || e.code === 'Numpad0' ||
+        e.key === '+' || e.key === '-' || e.key === '=' || e.key === '_' || e.key === '0'
+      )) {
+        e.preventDefault();
+        return;
+      }
       if (this.onKeyCapture) {
         e.preventDefault();
         if (e.code === 'Escape') {
@@ -218,6 +228,10 @@ export class Input {
     };
     document.addEventListener('gesturestart', preventZoom, { passive: false });
     document.addEventListener('gesturechange', preventZoom, { passive: false });
+    document.addEventListener('gestureend', preventZoom, { passive: false });
+    document.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
     this.canvas.addEventListener('dblclick', preventZoom, { passive: false });
 
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -278,11 +292,16 @@ export class Input {
     window.addEventListener(
       'wheel',
       (e) => {
+        // Lock browser Ctrl/Meta + Scroll zoom
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          return;
+        }
         if (Math.abs(e.deltaY) > 0) {
           this.wheelDelta += Math.sign(e.deltaY);
         }
       },
-      { passive: true }
+      { passive: false }
     );
   }
 

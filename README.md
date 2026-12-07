@@ -1,4 +1,6 @@
-# Riftline (Tactical Survival)
+# RiftLine (Tactical Survival)
+
+**Created by Ebadi**
 
 A 2D top-down pixel-art survival browser game built with vanilla HTML5, CSS3, and JavaScript (ES modules) + Canvas 2D. No frameworks, no build step, and no external dependencies.
 

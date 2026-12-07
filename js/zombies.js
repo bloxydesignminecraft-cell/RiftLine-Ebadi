@@ -1,4 +1,4 @@
-import { GAME_CONFIG } from './config.js?v=20';
+import { GAME_CONFIG } from './config.js?v=25';
 import { getEnemySprite } from './sprites.js?v=20';
 
 const Z_TYPES = GAME_CONFIG.zombies.types;

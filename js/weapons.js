@@ -1,4 +1,4 @@
-import { GAME_CONFIG } from './config.js?v=20';
+import { GAME_CONFIG } from './config.js?v=25';
 
 export const WEAPONS = GAME_CONFIG.weapons;
 
@@ -27,6 +27,7 @@ export class CombatManager {
     this.shells = [];
     this.impacts = [];
     this.explosions = [];
+    this.smokes = [];
     this.onHitMarker = null;
     this.onImpact = null;
   }
@@ -38,6 +39,7 @@ export class CombatManager {
     this.shells = [];
     this.impacts = [];
     this.explosions = [];
+    this.smokes = [];
   }
 
   fireWeapon(
@@ -60,26 +62,47 @@ export class CombatManager {
       return { type: 'grenade', x: originX, y: originY, angle: aimAngle };
     }
 
-    if (audio) {
+    if (def.category === 'melee') {
+      if (audio) audio.play('weapon_draw', 0.55, 0.08);
+      return { type: 'melee', weaponId, x: originX, y: originY, angle: aimAngle };
+    }
+
+    if (audio && !def.silent) {
       if (ownerId === 'local') {
         audio.playWeaponShot(weaponId, true);
       } else if (listener) {
         audio.playWeaponShot(weaponId, false, originX, originY, listener.x, listener.y);
       }
+    } else if (audio && def.silent) {
+      audio.play('weapon_draw', 0.48, 0.06);
     }
 
-    const muzzleX = originX + Math.cos(aimAngle) * def.muzzleDist;
-    const muzzleY = originY + Math.sin(aimAngle) * def.muzzleDist;
+    const muzzleX = originX + Math.cos(aimAngle) * (def.muzzleDist || 10);
+    const muzzleY = originY + Math.sin(aimAngle) * (def.muzzleDist || 10);
 
-    this.muzzleFlashes.push({
-      x: muzzleX,
-      y: muzzleY,
-      angle: aimAngle,
-      row: def.muzzleRow,
-      frame: Math.floor(Math.random() * 6),
-      life: 0.065,
-      maxLife: 0.065,
-    });
+    if (def.muzzleRow !== undefined && def.muzzleRow >= 0) {
+      this.muzzleFlashes.push({
+        x: muzzleX,
+        y: muzzleY,
+        angle: aimAngle,
+        row: def.muzzleRow,
+        frame: Math.floor(Math.random() * 6),
+        life: 0.065,
+        maxLife: 0.065,
+      });
+    }
+
+    if (def.muzzleRow >= 1) {
+      this.smokes.push({
+        x: muzzleX,
+        y: muzzleY,
+        vx: Math.cos(aimAngle) * 14,
+        vy: Math.sin(aimAngle) * 14 - 8,
+        age: 0,
+        duration: 0.36,
+        barrel: true,
+      });
+    }
 
     if (def.ejectShell) {
       const side = Math.cos(aimAngle) >= 0 ? -1 : 1;
@@ -120,6 +143,7 @@ export class CombatManager {
         weaponId,
         ownerId,
         piercing: Boolean(def.piercing),
+        isArrow: Boolean(def.isArrow),
         hitIds: new Set(),
         tracerColor: def.tracerColor,
         tracerWidth: def.tracerWidth,
@@ -153,6 +177,7 @@ export class CombatManager {
 
   spawnExplosion(x, y) {
     this.explosions.push({ x, y, age: 0, duration: 0.44 });
+    this.smokes.push({ x, y: y - 4, vx: 0, vy: -12, age: 0, duration: 0.65, barrel: false });
   }
 
   _impactKindForObject(obj) {
@@ -435,10 +460,17 @@ export class CombatManager {
       if (this.impacts[i].age >= this.impacts[i].duration) this.impacts.splice(i, 1);
     }
 
-    // 6. Explosions
+    // 6. Explosions & Smoke
     for (let i = this.explosions.length - 1; i >= 0; i--) {
       this.explosions[i].age += dt;
       if (this.explosions[i].age >= this.explosions[i].duration) this.explosions.splice(i, 1);
+    }
+    for (let i = this.smokes.length - 1; i >= 0; i--) {
+      const sm = this.smokes[i];
+      sm.age += dt;
+      sm.x += sm.vx * dt;
+      sm.y += sm.vy * dt;
+      if (sm.age >= sm.duration) this.smokes.splice(i, 1);
     }
   }
 
@@ -463,23 +495,29 @@ export class CombatManager {
 
   drawCombatLayer(ctx, sprites, camX, camY) {
     const tracerFrames = sprites.vfx?.tracers;
+    const arrowFrames = sprites.vfx?.arrows;
     for (const b of this.bullets) {
       const sx = b.x - camX;
       const sy = b.y - camY;
-      const tailLen = b.weaponId === 'sniper' ? 22 : 13;
+      const tailLen = b.weaponId === 'sniper' || b.weaponId === 'hunting_rifle' ? 22 : b.isArrow ? 9 : 13;
       const tx = sx - Math.cos(b.angle) * tailLen;
       const ty = sy - Math.sin(b.angle) * tailLen;
 
       ctx.save();
       ctx.strokeStyle = b.tracerColor || '#ffd275';
       ctx.lineWidth = b.tracerWidth || 1.5;
-      ctx.globalAlpha = 0.82;
+      ctx.globalAlpha = b.isArrow ? 0.45 : 0.82;
       ctx.beginPath();
       ctx.moveTo(tx, ty);
       ctx.lineTo(sx, sy);
       ctx.stroke();
 
-      if (tracerFrames && tracerFrames.length > 0) {
+      if (b.isArrow && arrowFrames && arrowFrames.length > 0) {
+        ctx.globalAlpha = 1;
+        ctx.translate(Math.round(sx), Math.round(sy));
+        ctx.rotate(b.angle);
+        ctx.drawImage(arrowFrames[0], -8, -8, 16, 16);
+      } else if (tracerFrames && tracerFrames.length > 0) {
         ctx.translate(Math.round(sx), Math.round(sy));
         ctx.rotate(b.angle);
         ctx.drawImage(tracerFrames[0], -7, -6, 12, 12);
@@ -552,6 +590,19 @@ export class CombatManager {
         const size = 56;
         ctx.drawImage(expFrames[idx], sx - size / 2, sy - size / 2, size, size);
       }
+    }
+
+    const smokeFrames = sprites.vfx?.smoke;
+    const barrelFrames = sprites.vfx?.barrelSmoke;
+    for (const sm of this.smokes) {
+      const frames = sm.barrel ? barrelFrames : smokeFrames;
+      if (!frames || frames.length === 0) continue;
+      const idx = Math.min(frames.length - 1, Math.floor((sm.age / sm.duration) * frames.length));
+      const size = sm.barrel ? 18 : 34;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.15, 1 - sm.age / sm.duration);
+      ctx.drawImage(frames[idx], Math.round(sm.x - camX - size / 2), Math.round(sm.y - camY - size / 2), size, size);
+      ctx.restore();
     }
   }
 }

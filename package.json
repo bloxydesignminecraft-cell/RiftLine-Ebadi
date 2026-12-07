@@ -1,7 +1,8 @@
 {
-  "name": "mini-survival",
+  "name": "riftline-ebadi",
   "version": "1.0.0",
-  "description": "Riftline — Tactical Survival & PvP WebSocket Server",
+  "description": "RiftLine — Tactical Survival & PvP WebSocket Server by Ebadi",
+  "author": "Ebadi",
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js"

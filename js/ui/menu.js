@@ -1,4 +1,4 @@
-import { CUSTOM_MAPS } from '../world/custom_map.js?v=20';
+import { CUSTOM_MAPS } from '../world/custom_map.js?v=25';
 import { PLAYER_CLASSES, getPlayerSprite } from '../sprites.js?v=20';
 
 export const MENU_MAPS = [

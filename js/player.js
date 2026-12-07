@@ -1,9 +1,13 @@
-import { GAME_CONFIG } from './config.js?v=20';
+import { GAME_CONFIG } from './config.js?v=25';
 import { PLAYER_CLASSES, getPlayerSprite, normalizeDir } from './sprites.js?v=20';
-import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=23';
+import { WEAPONS, getWeaponDef, isWeaponId } from './weapons.js?v=25';
 
 const MAX_STACK = 12;
-const SINGLE_STACK = new Set(['pistol', 'shotgun', 'ak_rifle', 'sniper']);
+const SINGLE_STACK = new Set([
+  'pistol', 'revolver', 'shotgun', 'double_barrel', 'smg',
+  'assault_rifle', 'ak_rifle', 'sniper', 'hunting_rifle',
+  'bow', 'crossbow', 'knife', 'axe',
+]);
 const ANGLE_DIRS = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
 
 export function vectorToDir8(dx, dy) {
@@ -67,6 +71,10 @@ export class Player {
     this.downed = false;
     this.reviveProgress = 0;
     this.shieldTimer = 0;
+    this.stimTimer = 0;
+    this.gasMaskTimer = 0;
+    this.nightVisionTimer = 0;
+    this.backpackLevel = 0;
     this.hitFlashTimer = 0;
     this.hitShakeTimer = 0;
     this.deathTimer = 0;
@@ -125,6 +133,9 @@ export class Player {
     this.stamina = this.maxStamina;
     this.exhausted = false;
     this.shieldTimer = Math.max(0, shieldSec);
+    this.stimTimer = 0;
+    this.gasMaskTimer = 0;
+    this.nightVisionTimer = 0;
     this.hitFlashTimer = 0;
     this.hitShakeTimer = 0;
     this.deathTimer = 0;
@@ -267,6 +278,14 @@ export class Player {
     const w = this.getHeldWeapon();
     if (!w || this.fireCooldown > 0 || this.reloading) return null;
 
+    if (w.category === 'melee') {
+      this.triggerSwing();
+      this.fireCooldown = w.fireRate;
+      this.shootAnimTimer = 0.14;
+      if (audio) audio.play('weapon_draw', 0.65, 0.08);
+      return { type: 'melee', weaponId: w.id, x: this.x, y: this.y, angle: this.aimAngle, range: w.range || 28, damage: w.damage || 24 };
+    }
+
     if (w.category === 'throwable') {
       const slot = this.getHeldItem();
       if (!slot || slot.count <= 0) return null;
@@ -359,6 +378,9 @@ export class Player {
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     if (this.hitShakeTimer > 0) this.hitShakeTimer = Math.max(0, this.hitShakeTimer - dt);
     if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+    if (this.stimTimer > 0) this.stimTimer = Math.max(0, this.stimTimer - dt);
+    if (this.gasMaskTimer > 0) this.gasMaskTimer = Math.max(0, this.gasMaskTimer - dt);
+    if (this.nightVisionTimer > 0) this.nightVisionTimer = Math.max(0, this.nightVisionTimer - dt);
 
     if (!this.alive || this.downed) {
       this.deathTimer += dt;
@@ -427,7 +449,8 @@ export class Player {
       }
 
       const len = Math.hypot(dx, dy) || 1;
-      const speedMult = (this.isSprinting ? sprintCfg.speedMult : 1.0) * analogMag;
+      const stimMult = this.stimTimer > 0 ? 1.18 : 1.0;
+      const speedMult = (this.isSprinting ? sprintCfg.speedMult : 1.0) * stimMult * analogMag;
       const vx = (dx / len) * this.speed * speedMult * dt;
       const vy = (dy / len) * this.speed * speedMult * dt;
 
@@ -493,8 +516,10 @@ export class Player {
         const bx = Math.round(this.x - camX);
         const by = drawY - 4;
         ctx.save();
-        ctx.font = 'bold 6px "Minecraftia", monospace';
+        ctx.font = '8px "Minecraftia", monospace';
         ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(0,0,0,0.9)';
+        ctx.fillText('DOWNED', bx + 1, by + 1);
         ctx.fillStyle = '#ff6b6b';
         ctx.fillText('DOWNED', bx, by);
         if (this.reviveProgress > 0) {

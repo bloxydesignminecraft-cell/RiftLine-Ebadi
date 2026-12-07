@@ -106,9 +106,9 @@ export class EffectsManager {
       const alpha = Math.min(1, ft.life / 0.35);
       ctx.globalAlpha = alpha;
       const isFa = PERSIAN_RE.test(ft.text);
-      const basePx = isFa ? 8 : 7;
-      const px = Math.round(basePx * (ft.scale || 1) * 10) / 10;
-      ctx.font = isFa ? `bold ${px}px "Vazirmatn", sans-serif` : `bold ${px}px "Courier New", monospace`;
+      const basePx = 8;
+      const px = Math.max(8, Math.round(basePx * (ft.scale || 1)));
+      ctx.font = isFa ? `${px}px "Vazirmatn", "Minecraftia", sans-serif` : `${px}px "Minecraftia", monospace`;
       ctx.direction = isFa ? 'rtl' : 'ltr';
       const tx = Math.round(ft.x - camX);
       const ty = Math.round(ft.y - camY);

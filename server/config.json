@@ -44,7 +44,19 @@
     "chestRespawnMaxSec": 90,
     "randomLootIntervalSec": 14,
     "medkitHeal": 45,
-    "armorPlateAmount": 30
+    "bandageHeal": 20,
+    "traumaHeal": 70,
+    "antisepticHeal": 25,
+    "stimpakHeal": 15,
+    "stimpakStamina": 100,
+    "stimpakDurationSec": 6,
+    "armorPlateAmount": 30,
+    "helmetArmorAmount": 25,
+    "helmetMaxArmor": 75,
+    "kevlarArmorAmount": 50,
+    "kevlarMaxArmor": 100,
+    "gasMaskDurationSec": 60,
+    "nightVisionDurationSec": 60
   },
   "weapons": {
     "pistol": {
@@ -55,6 +67,14 @@
       "range": 250,
       "zombieMult": 1.25
     },
+    "revolver": {
+      "damage": 28,
+      "fireRate": 0.42,
+      "magSize": 6,
+      "startReserve": 30,
+      "range": 270,
+      "zombieMult": 1.35
+    },
     "shotgun": {
       "damage": 10,
       "pellets": 6,
@@ -64,6 +84,32 @@
       "range": 155,
       "falloffMin": 0.45,
       "zombieMult": 1.35
+    },
+    "double_barrel": {
+      "damage": 9,
+      "pellets": 8,
+      "fireRate": 0.35,
+      "magSize": 2,
+      "startReserve": 20,
+      "range": 145,
+      "falloffMin": 0.42,
+      "zombieMult": 1.4
+    },
+    "smg": {
+      "damage": 11,
+      "fireRate": 0.08,
+      "magSize": 28,
+      "startReserve": 112,
+      "range": 220,
+      "zombieMult": 1.2
+    },
+    "assault_rifle": {
+      "damage": 17,
+      "fireRate": 0.135,
+      "magSize": 30,
+      "startReserve": 120,
+      "range": 320,
+      "zombieMult": 1.3
     },
     "ak_rifle": {
       "damage": 15,
@@ -81,6 +127,44 @@
       "range": 460,
       "piercing": true,
       "zombieMult": 1.55
+    },
+    "hunting_rifle": {
+      "damage": 48,
+      "fireRate": 0.95,
+      "magSize": 5,
+      "startReserve": 25,
+      "range": 400,
+      "zombieMult": 1.45
+    },
+    "bow": {
+      "damage": 34,
+      "fireRate": 0.55,
+      "magSize": 1,
+      "startReserve": 24,
+      "range": 250,
+      "zombieMult": 1.4
+    },
+    "crossbow": {
+      "damage": 52,
+      "fireRate": 0.85,
+      "magSize": 1,
+      "startReserve": 18,
+      "range": 315,
+      "zombieMult": 1.5
+    },
+    "knife": {
+      "category": "melee",
+      "damage": 26,
+      "fireRate": 0.28,
+      "range": 28,
+      "zombieMult": 1.35
+    },
+    "axe": {
+      "category": "melee",
+      "damage": 42,
+      "fireRate": 0.52,
+      "range": 34,
+      "zombieMult": 1.5
     },
     "grenade": {
       "damage": 80,

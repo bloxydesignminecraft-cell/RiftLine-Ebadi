@@ -1,5 +1,5 @@
 import { BIOME, TILE_SIZE, TILE_TYPE } from './biomes.js?v=20';
-import { GAME_CONFIG } from '../config.js?v=20';
+import { GAME_CONFIG } from '../config.js?v=25';
 
 export const CUSTOM_MAPS = {
   map1: {

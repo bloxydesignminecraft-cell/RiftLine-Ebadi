@@ -1,21 +1,21 @@
-﻿import { GAME_CONFIG } from './config.js?v=20';
+﻿import { GAME_CONFIG } from './config.js?v=25';
 import { createSpriteAtlas, getItemIcon } from './sprites.js?v=20';
-import { Camera } from './camera.js?v=23';
-import { Input } from './input.js?v=20';
+import { Camera } from './camera.js?v=25';
+import { Input } from './input.js?v=25';
 import { BIOME, TILE_SIZE } from './world/biomes.js?v=20';
-import { Player } from './player.js?v=23';
+import { Player } from './player.js?v=25';
 import { DayNightCycle } from './daynight.js?v=23';
 import { HUD } from './ui/hud.js?v=23';
-import { EffectsManager } from './effects.js?v=23';
-import { NetworkClient } from './net.js?v=23';
-import { TouchControls } from './touch.js?v=20';
-import { CombatManager, WEAPONS } from './weapons.js?v=23';
+import { EffectsManager } from './effects.js?v=25';
+import { NetworkClient } from './net.js?v=25';
+import { TouchControls } from './touch.js?v=24';
+import { CombatManager, WEAPONS } from './weapons.js?v=25';
 import { MainMenu, saveCareerStats } from './ui/menu.js?v=23';
 import { ChatManager } from './ui/chat.js?v=21';
-import { CustomMapManager } from './world/custom_map.js?v=20';
+import { CustomMapManager } from './world/custom_map.js?v=25';
 import { AudioManager } from './audio.js?v=23';
-import { LootManager } from './loot.js?v=23';
-import { ZombieManager } from './zombies.js?v=23';
+import { LootManager } from './loot.js?v=25';
+import { ZombieManager } from './zombies.js?v=25';
 import { JuiceManager } from './juice.js?v=23';
 
 const FIXED_DT = 1 / 60;
@@ -30,7 +30,7 @@ function angleDiff(a, b) {
 }
 
 /**
- * Main game coordinator for Rift Line v2.0.
+ * Main game coordinator for RiftLine v2.0 (by Ebadi).
  */
 export class Game {
   constructor(canvas, seed = 4042026, sprites = null) {
@@ -1077,6 +1077,33 @@ export class Game {
     this.input.focusCanvas();
   }
 
+  _applyMeleeHit(res) {
+    const range = res.range || 28;
+    const dmg = res.damage || 24;
+    const wid = res.weaponId || 'melee';
+    if (this.activeMode === 'coop_zombies') {
+      for (const z of this.zombies.zombies.values()) {
+        if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= range + (z.radius || 8)) {
+          this.combat.spawnImpact(z.x, z.y - 8, 'blood');
+          this.audio.play('hit_flesh', 0.75, 0.05, 35);
+          if (this.net.connected) this.net.sendZombieHit(z.id, wid);
+          else this.zombies.damageLocalZombie(z, dmg, wid, this.player, this.effects, this.audio, this.loot);
+          break;
+        }
+      }
+    } else if (this.net.connected) {
+      for (const rp of this.net.remotePlayers.values()) {
+        if (!rp.alive || rp.shieldTimer > 0) continue;
+        if (Math.hypot(rp.x - this.player.x, rp.y - this.player.y) <= range + 6) {
+          this.combat.spawnImpact(rp.x, rp.y - 8, 'blood');
+          this.audio.play('hit_marker', 0.85, 0.03, 35);
+          this.net.sendPlayerHit(rp.id, wid, 0);
+          break;
+        }
+      }
+    }
+  }
+
   _handleInteraction() {
     if (!this.player.alive || this.player.downed) return;
     const mouseWorld = this._getMouseWorld();
@@ -1108,8 +1135,9 @@ export class Game {
 
       if (this.input.virtualAim.firing && heldWeapon) {
         const res = this.player.tryFire(this.combat, this.camera, this.effects, this.audio, this.juice);
-        if (res && this.net.connected) {
-          this.net.sendShoot(heldWeapon.id, res.x, res.y, res.angle, res.angles || null);
+        if (res) {
+          if (res.type === 'melee') this._applyMeleeHit(res);
+          else if (this.net.connected) this.net.sendShoot(heldWeapon.id, res.x, res.y, res.angle, res.angles || null);
         }
       }
       return;
@@ -1121,8 +1149,9 @@ export class Game {
       const wantFire = this.input.mouse.leftDown || this.input.isDown('action') || this.input.mouse.justPressedLeft;
       if (wantFire) {
         const res = this.player.tryFire(this.combat, this.camera, this.effects, this.audio, this.juice);
-        if (res && this.net.connected) {
-          this.net.sendShoot(heldWeapon.id, res.x, res.y, res.angle, res.angles || null);
+        if (res) {
+          if (res.type === 'melee') this._applyMeleeHit(res);
+          else if (this.net.connected) this.net.sendShoot(heldWeapon.id, res.x, res.y, res.angle, res.angles || null);
         }
       }
       return;

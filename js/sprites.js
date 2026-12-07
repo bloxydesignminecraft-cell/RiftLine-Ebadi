@@ -68,6 +68,9 @@ const REMAKE_SHEETS = {
 
   // 14_Map_Navigation
   map_markers: 'map/map_markers_and_compass.png',
+
+  // 13_UI_HUD
+  ui_icons: 'ui/ui_icons_and_status.png',
 };
 
 export function createSpriteAtlas() {
@@ -83,6 +86,7 @@ export function createSpriteAtlas() {
     fogOverlays: null,
     lightingMasks: null,
     mapMarkers: null,
+    uiIcons: {},
   };
 }
 
@@ -205,16 +209,42 @@ export async function loadArtAtlas(atlas) {
   }
   if (raw.tactical_gear) {
     const tg = raw.tactical_gear;
-    atlas.itemIcons.armor_plate = sliceCell(tg, 2, 1, 16, 16);
-    if (!atlas.itemIcons.medkit) atlas.itemIcons.medkit = sliceCell(tg, 3, 0, 16, 16);
+    const GEAR_GRID = [
+      ['combat_helmet', 0, 0],
+      ['kevlar_vest', 1, 0],
+      ['backpack', 2, 0],
+      ['medkit', 3, 0],
+      ['bandage', 4, 0],
+      ['stimpak', 5, 0],
+      ['gas_mask', 0, 1],
+      ['ammo_belt', 1, 1],
+      ['armor_plate', 2, 1],
+      ['trauma_pouch', 3, 1],
+      ['antiseptic', 4, 1],
+      ['night_vision', 5, 1],
+    ];
+    for (const [id, col, row] of GEAR_GRID) {
+      if (!atlas.itemIcons[id] || id === 'armor_plate') {
+        atlas.itemIcons[id] = sliceCell(tg, col, row, 16, 16);
+      }
+    }
   }
 
-  // 4. Weapons (7x2 grid)
+  // 4. Weapons (7x2 grid — all 14 weapons)
   const WEAPON_GRID = [
     ['pistol', 0, 0],
+    ['revolver', 1, 0],
     ['shotgun', 2, 0],
+    ['double_barrel', 3, 0],
+    ['smg', 4, 0],
+    ['assault_rifle', 5, 0],
     ['ak_rifle', 6, 0],
     ['sniper', 0, 1],
+    ['hunting_rifle', 1, 1],
+    ['bow', 2, 1],
+    ['crossbow', 3, 1],
+    ['knife', 4, 1],
+    ['axe', 5, 1],
     ['grenade', 6, 1],
   ];
 
@@ -245,6 +275,9 @@ export async function loadArtAtlas(atlas) {
   }
   if (raw.vfx_bullets) {
     atlas.vfx.tracers = sliceRow(raw.vfx_bullets, 0, 8, 16, 16);
+    const row1 = sliceRow(raw.vfx_bullets, 1, 8, 16, 16);
+    atlas.vfx.plasma = row1.slice(0, 4);
+    atlas.vfx.arrows = row1.slice(4, 8);
     atlas.vfx.casings = sliceRow(raw.vfx_bullets, 2, 8, 16, 16);
   }
   if (raw.vfx_impacts) {
@@ -260,6 +293,7 @@ export async function loadArtAtlas(atlas) {
     atlas.vfx.explosion = sliceRow(raw.vfx_explosions, 0, 8, 32, 32);
     atlas.vfx.fire = sliceRow(raw.vfx_explosions, 1, 8, 32, 32);
     atlas.vfx.smoke = sliceRow(raw.vfx_explosions, 2, 8, 32, 32);
+    atlas.vfx.barrelSmoke = sliceRow(raw.vfx_explosions, 3, 8, 32, 32);
   }
 
   // 6. Weather & Lighting
@@ -299,6 +333,20 @@ export async function loadArtAtlas(atlas) {
       base: sliceCell(mm, 3, 0, 16, 16),
       compass: sliceCell(mm, 7, 0, 16, 16),
     };
+  }
+
+  // 8. UI Icons & Status (128x48, 8x3, 16x16)
+  if (raw.ui_icons) {
+    const ui = raw.ui_icons;
+    const UI_ICON_NAMES = [
+      'heart', 'armor', 'hunger', 'thirst', 'stamina', 'target', 'ping', 'ammo',
+      'bleed', 'radiation', 'freeze', 'fire', 'poison', 'rain', 'medkit', 'virus',
+      'settings', 'sound', 'display', 'gamepad', 'mouse', 'keyboard', 'check', 'close',
+    ];
+    atlas.uiIcons = {};
+    UI_ICON_NAMES.forEach((name, idx) => {
+      atlas.uiIcons[name] = sliceCell(ui, idx % 8, Math.floor(idx / 8), 16, 16);
+    });
   }
 
   return atlas;

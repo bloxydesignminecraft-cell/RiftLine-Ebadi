@@ -92,43 +92,87 @@ const MAP_FILES = {
 };
 
 const WEAPON_CASE_TABLE = [
-  { id: 'ak_rifle', w: 40 },
-  { id: 'sniper', w: 30 },
-  { id: 'shotgun', w: 30 },
+  { id: 'ak_rifle', w: 18 },
+  { id: 'assault_rifle', w: 18 },
+  { id: 'sniper', w: 12 },
+  { id: 'hunting_rifle', w: 12 },
+  { id: 'shotgun', w: 12 },
+  { id: 'double_barrel', w: 10 },
+  { id: 'smg', w: 10 },
+  { id: 'crossbow', w: 8 },
 ];
 
 const CHEST_TABLE = [
-  { id: 'shotgun', w: 26 },
-  { id: 'ak_rifle', w: 24 },
-  { id: 'sniper', w: 14 },
-  { id: 'grenade', w: 14 },
-  { id: 'medkit', w: 12 },
-  { id: 'armor_plate', w: 10 },
+  { id: 'smg', w: 12 },
+  { id: 'shotgun', w: 11 },
+  { id: 'revolver', w: 10 },
+  { id: 'assault_rifle', w: 10 },
+  { id: 'ak_rifle', w: 10 },
+  { id: 'double_barrel', w: 8 },
+  { id: 'hunting_rifle', w: 7 },
+  { id: 'sniper', w: 6 },
+  { id: 'bow', w: 6 },
+  { id: 'crossbow', w: 5 },
+  { id: 'axe', w: 5 },
+  { id: 'grenade', w: 8 },
+  { id: 'kevlar_vest', w: 6 },
+  { id: 'combat_helmet', w: 6 },
+  { id: 'trauma_pouch', w: 5 },
+  { id: 'night_vision', w: 4 },
+  { id: 'gas_mask', w: 4 },
 ];
 
 const CRATE_TABLE = [
-  { id: 'ammo_pack', w: 30 },
-  { id: 'shotgun', w: 20 },
-  { id: 'grenade', w: 18 },
-  { id: 'medkit', w: 14 },
+  { id: 'ammo_pack', w: 20 },
+  { id: 'ammo_belt', w: 8 },
+  { id: 'bandage', w: 14 },
+  { id: 'medkit', w: 10 },
   { id: 'armor_plate', w: 10 },
-  { id: 'ak_rifle', w: 8 },
+  { id: 'stimpak', w: 8 },
+  { id: 'antiseptic', w: 6 },
+  { id: 'backpack', w: 5 },
+  { id: 'knife', w: 6 },
+  { id: 'revolver', w: 6 },
+  { id: 'bow', w: 6 },
+  { id: 'grenade', w: 10 },
+  { id: 'smg', w: 6 },
 ];
 
 const RANDOM_SPAWN_TABLE = [
-  { id: 'ammo_pack', w: 28 },
-  { id: 'medkit', w: 18 },
-  { id: 'armor_plate', w: 14 },
-  { id: 'shotgun', w: 14 },
-  { id: 'ak_rifle', w: 12 },
-  { id: 'grenade', w: 8 },
-  { id: 'sniper', w: 6 },
+  { id: 'ammo_pack', w: 18 },
+  { id: 'ammo_belt', w: 6 },
+  { id: 'bandage', w: 12 },
+  { id: 'medkit', w: 10 },
+  { id: 'armor_plate', w: 10 },
+  { id: 'combat_helmet', w: 5 },
+  { id: 'kevlar_vest', w: 4 },
+  { id: 'stimpak', w: 6 },
+  { id: 'antiseptic', w: 4 },
+  { id: 'gas_mask', w: 3 },
+  { id: 'night_vision', w: 3 },
+  { id: 'backpack', w: 4 },
+  { id: 'revolver', w: 6 },
+  { id: 'smg', w: 6 },
+  { id: 'shotgun', w: 6 },
+  { id: 'double_barrel', w: 5 },
+  { id: 'assault_rifle', w: 5 },
+  { id: 'ak_rifle', w: 5 },
+  { id: 'hunting_rifle', w: 4 },
+  { id: 'bow', w: 5 },
+  { id: 'crossbow', w: 4 },
+  { id: 'knife', w: 4 },
+  { id: 'axe', w: 4 },
+  { id: 'grenade', w: 6 },
+  { id: 'sniper', w: 3 },
 ];
 
 const ZOMBIE_DROP_TABLE = [
-  { id: 'ammo_pack', w: 42 },
-  { id: 'medkit', w: 32 },
-  { id: 'armor_plate', w: 18 },
+  { id: 'ammo_pack', w: 30 },
+  { id: 'ammo_belt', w: 8 },
+  { id: 'medkit', w: 20 },
+  { id: 'bandage', w: 14 },
+  { id: 'armor_plate', w: 14 },
+  { id: 'stimpak', w: 6 },
   { id: 'grenade', w: 8 },
 ];
 
@@ -2144,21 +2188,40 @@ wss.on('connection', (ws, req) => {
       if (Math.hypot(p.x - d.x, p.y - 6 - d.y) > 46) return;
 
       let picked = false;
-      if (d.itemId === 'medkit') {
+      if (d.itemId === 'medkit' || d.itemId === 'bandage' || d.itemId === 'trauma_pouch' || d.itemId === 'antiseptic') {
         if (p.hp < p.maxHp) {
-          p.hp = Math.min(p.maxHp, p.hp + CONFIG.loot.medkitHeal);
+          const heal = d.itemId === 'bandage' ? CONFIG.loot.bandageHeal : d.itemId === 'trauma_pouch' ? CONFIG.loot.traumaHeal : d.itemId === 'antiseptic' ? CONFIG.loot.antisepticHeal : CONFIG.loot.medkitHeal;
+          p.hp = Math.min(p.maxHp, p.hp + heal);
           picked = true;
         }
+      } else if (d.itemId === 'stimpak') {
+        p.hp = Math.min(p.maxHp, p.hp + CONFIG.loot.stimpakHeal);
+        picked = true;
       } else if (d.itemId === 'armor_plate') {
         if (p.armor < p.maxArmor) {
           p.armor = Math.min(p.maxArmor, p.armor + CONFIG.loot.armorPlateAmount);
           picked = true;
         }
-      } else if (d.itemId === 'ammo_pack') {
+      } else if (d.itemId === 'combat_helmet') {
+        if (p.maxArmor < CONFIG.loot.helmetMaxArmor) p.maxArmor = CONFIG.loot.helmetMaxArmor;
+        if (p.armor < p.maxArmor) {
+          p.armor = Math.min(p.maxArmor, p.armor + CONFIG.loot.helmetArmorAmount);
+          picked = true;
+        }
+      } else if (d.itemId === 'kevlar_vest') {
+        if (p.maxArmor < CONFIG.loot.kevlarMaxArmor) p.maxArmor = CONFIG.loot.kevlarMaxArmor;
+        if (p.armor < p.maxArmor) {
+          p.armor = Math.min(p.maxArmor, p.armor + CONFIG.loot.kevlarArmorAmount);
+          picked = true;
+        }
+      } else if (d.itemId === 'gas_mask' || d.itemId === 'night_vision') {
+        picked = true;
+      } else if (d.itemId === 'ammo_pack' || d.itemId === 'ammo_belt' || d.itemId === 'backpack') {
+        const mult = d.itemId === 'ammo_belt' ? 2 : 1;
         for (const wid of p.ownedWeapons) {
           if (p.ammo[wid]) {
-            const add = wid === 'sniper' ? 8 : wid === 'shotgun' ? 10 : 30;
-            p.ammo[wid].reserve += add;
+            const baseAdd = wid === 'sniper' || wid === 'hunting_rifle' ? 8 : wid === 'shotgun' || wid === 'double_barrel' ? 10 : wid === 'bow' || wid === 'crossbow' ? 12 : 30;
+            p.ammo[wid].reserve += baseAdd * mult;
           }
         }
         picked = true;
@@ -2167,12 +2230,12 @@ wss.on('connection', (ws, req) => {
         picked = true;
       } else if (CONFIG.weapons[d.itemId]) {
         if (p.ownedWeapons.has(d.itemId)) {
-          const add = d.itemId === 'sniper' ? 6 : d.itemId === 'shotgun' ? 8 : 24;
+          const add = d.itemId === 'sniper' || d.itemId === 'hunting_rifle' ? 6 : d.itemId === 'shotgun' || d.itemId === 'double_barrel' ? 8 : 24;
           if (p.ammo[d.itemId]) p.ammo[d.itemId].reserve += add;
         } else {
           p.ownedWeapons.add(d.itemId);
           const def = CONFIG.weapons[d.itemId];
-          if (p.ammo[d.itemId] && p.ammo[d.itemId].mag === 0 && p.ammo[d.itemId].reserve === 0) {
+          if (def.category !== 'melee' && p.ammo[d.itemId] && p.ammo[d.itemId].mag === 0 && p.ammo[d.itemId].reserve === 0) {
             p.ammo[d.itemId] = { mag: def.magSize, reserve: def.startReserve };
           }
         }

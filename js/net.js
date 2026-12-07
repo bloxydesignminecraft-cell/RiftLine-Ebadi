@@ -1,10 +1,10 @@
 import { PLAYER_CLASSES, getPlayerSprite } from './sprites.js?v=20';
-import { dir8ToVector } from './player.js?v=23';
+import { dir8ToVector } from './player.js?v=25';
 
 const PERSIAN_RE = /[\u0600-\u06FF]/;
 
 /**
- * Authoritative WebSocket multiplayer client for Rift Line v2.0.
+ * Authoritative WebSocket multiplayer client for RiftLine v2.0 (by Ebadi).
  * Supports FFA rounds, Map 3 Co-op Zombies, server-authoritative loot,
  * downed/revive sync, reconnect status reporting, and Persian nameplates.
  */
@@ -693,8 +693,10 @@ export class NetworkClient {
         const nx = Math.round(rp.x - camX);
         const ny = drawY - 4;
         ctx.save();
-        ctx.font = 'bold 6px "Minecraftia", monospace';
+        ctx.font = '8px "Minecraftia", monospace';
         ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(0,0,0,0.9)';
+        ctx.fillText('HELP! [E] REVIVE', nx + 1, ny + 1);
         ctx.fillStyle = '#ff6b6b';
         ctx.fillText('HELP! [E] REVIVE', nx, ny);
         if (rp.reviveProgress > 0) {
@@ -771,15 +773,15 @@ export class NetworkClient {
       ctx.fillRect(bx, by + 2, Math.round(barW * arPct), 1);
     }
 
-    // Nameplate with Persian Vazirmatn support (الف-۲۲)
+    // Nameplate with crisp Minecraftia pixel font (Vazirmatn fallback for Persian)
     ctx.save();
     const isFa = PERSIAN_RE.test(rp.name || '');
-    ctx.font = isFa ? 'bold 7px "Vazirmatn", sans-serif' : 'bold 6px "Courier New", monospace';
+    ctx.font = isFa ? '8px "Vazirmatn", "Minecraftia", sans-serif' : '8px "Minecraftia", monospace';
     ctx.direction = isFa ? 'rtl' : 'ltr';
     ctx.textAlign = 'center';
     const nx = Math.round(rp.x - camX);
     const ny = by - 3;
-    ctx.fillStyle = 'rgba(0,0,0,0.85)';
+    ctx.fillStyle = 'rgba(0,0,0,0.9)';
     ctx.fillText(rp.name, nx + 1, ny + 1);
     ctx.fillStyle = coopMode ? '#9be38d' : '#f2e8cf';
     ctx.fillText(rp.name, nx, ny);

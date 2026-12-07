@@ -1,18 +1,38 @@
-import { GAME_CONFIG } from './config.js?v=20';
+import { GAME_CONFIG } from './config.js?v=25';
 import { getItemIcon } from './sprites.js?v=20';
-import { WEAPONS } from './weapons.js?v=23';
+import { WEAPONS } from './weapons.js?v=25';
 
 const MAX_WORLD_DROPS = GAME_CONFIG.loot.maxWorldDrops;
 const RESPAWN_LOOT_INTERVAL = GAME_CONFIG.loot.randomLootIntervalSec;
 
 const LOOT_META = {
+  pistol: { label: '9mm Pistol', color: '#cfd6e0', ring: 'rgba(207, 214, 224, 0.45)' },
+  revolver: { label: 'Magnum Revolver', color: '#f5b041', ring: 'rgba(245, 176, 65, 0.55)' },
   shotgun: { label: 'Pump Shotgun', color: '#4fd2ff', ring: 'rgba(79, 210, 255, 0.55)' },
+  double_barrel: { label: 'Double Barrel', color: '#58b8ff', ring: 'rgba(88, 184, 255, 0.6)' },
+  smg: { label: 'Tactical SMG', color: '#6ee7b7', ring: 'rgba(110, 231, 183, 0.55)' },
+  assault_rifle: { label: 'Assault Rifle', color: '#f2c14e', ring: 'rgba(242, 193, 78, 0.65)' },
   ak_rifle: { label: 'AK-47 Rifle', color: '#f2c14e', ring: 'rgba(242, 193, 78, 0.65)' },
   sniper: { label: 'Sniper Rifle', color: '#c58aff', ring: 'rgba(197, 138, 255, 0.7)' },
+  hunting_rifle: { label: 'Hunting Rifle', color: '#b388ff', ring: 'rgba(179, 136, 255, 0.65)' },
+  bow: { label: 'Survival Bow', color: '#a3e635', ring: 'rgba(163, 230, 53, 0.55)' },
+  crossbow: { label: 'Crossbow', color: '#38bdf8', ring: 'rgba(56, 189, 248, 0.6)' },
+  knife: { label: 'Combat Knife', color: '#cbd5e1', ring: 'rgba(203, 213, 225, 0.5)' },
+  axe: { label: 'Tactical Axe', color: '#fb923c', ring: 'rgba(251, 146, 60, 0.55)' },
   grenade: { label: 'Frag Grenade x2', color: '#ff9654', ring: 'rgba(255, 150, 84, 0.55)' },
   ammo_pack: { label: 'Ammo Pack', color: '#ffd275', ring: 'rgba(255, 210, 117, 0.45)' },
+  ammo_belt: { label: 'Ammo Belt', color: '#fbbf24', ring: 'rgba(251, 191, 36, 0.6)' },
+  backpack: { label: 'Tactical Backpack', color: '#a3e635', ring: 'rgba(163, 230, 53, 0.55)' },
   medkit: { label: 'Medkit (+45 HP)', color: '#58e076', ring: 'rgba(88, 224, 118, 0.55)' },
-  armor_plate: { label: 'Armor (+30 AR)', color: '#6bc5ff', ring: 'rgba(107, 197, 255, 0.55)' },
+  bandage: { label: 'Bandage (+20 HP)', color: '#86efac', ring: 'rgba(134, 239, 172, 0.5)' },
+  trauma_pouch: { label: 'Trauma Pouch (+70 HP)', color: '#34d399', ring: 'rgba(52, 211, 153, 0.65)' },
+  antiseptic: { label: 'Antiseptic (+25 HP)', color: '#67e8f9', ring: 'rgba(103, 232, 249, 0.55)' },
+  stimpak: { label: 'Stimpak (Stamina+Speed)', color: '#4ade80', ring: 'rgba(74, 222, 128, 0.6)' },
+  armor_plate: { label: 'Armor Plate (+30 AR)', color: '#6bc5ff', ring: 'rgba(107, 197, 255, 0.55)' },
+  combat_helmet: { label: 'Combat Helmet (+25 AR)', color: '#60a5fa', ring: 'rgba(96, 165, 250, 0.6)' },
+  kevlar_vest: { label: 'Kevlar Vest (+50 AR)', color: '#3b82f6', ring: 'rgba(59, 130, 246, 0.7)' },
+  gas_mask: { label: 'Gas Mask (Toxic Resist)', color: '#a78bfa', ring: 'rgba(167, 139, 250, 0.55)' },
+  night_vision: { label: 'Night Vision Goggles', color: '#34d399', ring: 'rgba(52, 211, 153, 0.6)' },
 };
 
 function weightedPick(entries) {
@@ -26,37 +46,78 @@ function weightedPick(entries) {
 }
 
 const WEAPON_CASE_TABLE = [
-  { id: 'ak_rifle', w: 40 },
-  { id: 'sniper', w: 30 },
-  { id: 'shotgun', w: 30 },
+  { id: 'ak_rifle', w: 18 },
+  { id: 'assault_rifle', w: 18 },
+  { id: 'sniper', w: 12 },
+  { id: 'hunting_rifle', w: 12 },
+  { id: 'shotgun', w: 12 },
+  { id: 'double_barrel', w: 10 },
+  { id: 'smg', w: 10 },
+  { id: 'crossbow', w: 8 },
 ];
 
 const CHEST_TABLE = [
-  { id: 'shotgun', w: 26 },
-  { id: 'ak_rifle', w: 24 },
-  { id: 'sniper', w: 14 },
-  { id: 'grenade', w: 14 },
-  { id: 'medkit', w: 12 },
-  { id: 'armor_plate', w: 10 },
+  { id: 'smg', w: 12 },
+  { id: 'shotgun', w: 11 },
+  { id: 'revolver', w: 10 },
+  { id: 'assault_rifle', w: 10 },
+  { id: 'ak_rifle', w: 10 },
+  { id: 'double_barrel', w: 8 },
+  { id: 'hunting_rifle', w: 7 },
+  { id: 'sniper', w: 6 },
+  { id: 'bow', w: 6 },
+  { id: 'crossbow', w: 5 },
+  { id: 'axe', w: 5 },
+  { id: 'grenade', w: 8 },
+  { id: 'kevlar_vest', w: 6 },
+  { id: 'combat_helmet', w: 6 },
+  { id: 'trauma_pouch', w: 5 },
+  { id: 'night_vision', w: 4 },
+  { id: 'gas_mask', w: 4 },
 ];
 
 const CRATE_TABLE = [
-  { id: 'ammo_pack', w: 30 },
-  { id: 'shotgun', w: 20 },
-  { id: 'grenade', w: 18 },
-  { id: 'medkit', w: 14 },
+  { id: 'ammo_pack', w: 20 },
+  { id: 'ammo_belt', w: 8 },
+  { id: 'bandage', w: 14 },
+  { id: 'medkit', w: 10 },
   { id: 'armor_plate', w: 10 },
-  { id: 'ak_rifle', w: 8 },
+  { id: 'stimpak', w: 8 },
+  { id: 'antiseptic', w: 6 },
+  { id: 'backpack', w: 5 },
+  { id: 'knife', w: 6 },
+  { id: 'revolver', w: 6 },
+  { id: 'bow', w: 6 },
+  { id: 'grenade', w: 10 },
+  { id: 'smg', w: 6 },
 ];
 
 const RANDOM_SPAWN_TABLE = [
-  { id: 'ammo_pack', w: 28 },
-  { id: 'medkit', w: 18 },
-  { id: 'armor_plate', w: 14 },
-  { id: 'shotgun', w: 14 },
-  { id: 'ak_rifle', w: 12 },
-  { id: 'grenade', w: 8 },
-  { id: 'sniper', w: 6 },
+  { id: 'ammo_pack', w: 18 },
+  { id: 'ammo_belt', w: 6 },
+  { id: 'bandage', w: 12 },
+  { id: 'medkit', w: 10 },
+  { id: 'armor_plate', w: 10 },
+  { id: 'combat_helmet', w: 5 },
+  { id: 'kevlar_vest', w: 4 },
+  { id: 'stimpak', w: 6 },
+  { id: 'antiseptic', w: 4 },
+  { id: 'gas_mask', w: 3 },
+  { id: 'night_vision', w: 3 },
+  { id: 'backpack', w: 4 },
+  { id: 'revolver', w: 6 },
+  { id: 'smg', w: 6 },
+  { id: 'shotgun', w: 6 },
+  { id: 'double_barrel', w: 5 },
+  { id: 'assault_rifle', w: 5 },
+  { id: 'ak_rifle', w: 5 },
+  { id: 'hunting_rifle', w: 4 },
+  { id: 'bow', w: 5 },
+  { id: 'crossbow', w: 4 },
+  { id: 'knife', w: 4 },
+  { id: 'axe', w: 4 },
+  { id: 'grenade', w: 6 },
+  { id: 'sniper', w: 3 },
 ];
 
 /**
@@ -193,15 +254,32 @@ export class LootManager {
 
     if (isLocal && player) {
       const meta = LOOT_META[itemId] || { label: itemId, color: '#f7e697' };
-      if (itemId === 'medkit') {
+      if (itemId === 'medkit' || itemId === 'bandage' || itemId === 'trauma_pouch' || itemId === 'antiseptic') {
         if (audio) audio.play('heal', 0.72, 0.02);
-        if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${GAME_CONFIG.loot.medkitHeal} HP`, '#58e076');
-      } else if (itemId === 'armor_plate') {
+        const amt = itemId === 'bandage' ? GAME_CONFIG.loot.bandageHeal : itemId === 'trauma_pouch' ? GAME_CONFIG.loot.traumaHeal : itemId === 'antiseptic' ? GAME_CONFIG.loot.antisepticHeal : GAME_CONFIG.loot.medkitHeal;
+        if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${amt} HP`, meta.color);
+      } else if (itemId === 'stimpak') {
+        player.stamina = player.maxStamina;
+        player.exhausted = false;
+        player.stimTimer = GAME_CONFIG.loot.stimpakDurationSec;
+        if (audio) audio.play('heal', 0.72, 0.03);
+        if (effects) effects.spawnFloatingText(player.x, player.y - 24, 'STIMPAK BOOST!', meta.color);
+      } else if (itemId === 'armor_plate' || itemId === 'combat_helmet' || itemId === 'kevlar_vest') {
         if (audio) audio.play('pickup', 0.65, 0.03);
-        if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${GAME_CONFIG.loot.armorPlateAmount} ARMOR`, '#6bc5ff');
-      } else if (itemId === 'ammo_pack') {
+        const amt = itemId === 'combat_helmet' ? GAME_CONFIG.loot.helmetArmorAmount : itemId === 'kevlar_vest' ? GAME_CONFIG.loot.kevlarArmorAmount : GAME_CONFIG.loot.armorPlateAmount;
+        if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${amt} ARMOR`, meta.color);
+      } else if (itemId === 'gas_mask') {
+        player.gasMaskTimer = GAME_CONFIG.loot.gasMaskDurationSec;
+        if (audio) audio.play('pickup', 0.65, 0.03);
+        if (effects) effects.spawnFloatingText(player.x, player.y - 24, 'GAS MASK (60s)', meta.color);
+      } else if (itemId === 'night_vision') {
+        player.nightVisionTimer = GAME_CONFIG.loot.nightVisionDurationSec;
+        if (audio) audio.play('pickup', 0.65, 0.03);
+        if (effects) effects.spawnFloatingText(player.x, player.y - 24, 'NIGHT VISION (60s)', meta.color);
+      } else if (itemId === 'ammo_pack' || itemId === 'ammo_belt' || itemId === 'backpack') {
         if (audio) audio.play('pickup', 0.65, 0.04);
-        if (effects) effects.spawnFloatingText(player.x, player.y - 24, '+AMMO', '#ffd275');
+        const lbl = itemId === 'ammo_belt' ? '+BIG AMMO' : itemId === 'backpack' ? '+BACKPACK AMMO' : '+AMMO';
+        if (effects) effects.spawnFloatingText(player.x, player.y - 24, lbl, meta.color);
       } else if (itemId === 'grenade') {
         if (audio) audio.play('pickup', 0.65, 0.03);
         if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${count || 2} GRENADE`, meta.color);
@@ -315,8 +393,13 @@ export class LootManager {
   }
 
   _canPickDrop(player, drop) {
-    if (drop.itemId === 'medkit') return player.health < player.maxHealth;
-    if (drop.itemId === 'armor_plate') return player.armor < player.maxArmor;
+    const id = drop.itemId;
+    if (id === 'medkit' || id === 'bandage' || id === 'trauma_pouch' || id === 'antiseptic') {
+      return player.health < player.maxHealth;
+    }
+    if (id === 'armor_plate') return player.armor < player.maxArmor;
+    if (id === 'combat_helmet') return player.armor < Math.max(player.maxArmor, GAME_CONFIG.loot.helmetMaxArmor);
+    if (id === 'kevlar_vest') return player.armor < Math.max(player.maxArmor, GAME_CONFIG.loot.kevlarMaxArmor);
     return true;
   }
 
@@ -324,33 +407,81 @@ export class LootManager {
     const id = drop.itemId;
     const meta = LOOT_META[id] || { label: id, color: '#f7e697' };
 
-    if (id === 'medkit') {
+    // 1. Medical / HP healing items
+    if (id === 'medkit' || id === 'bandage' || id === 'trauma_pouch' || id === 'antiseptic') {
       if (player.health >= player.maxHealth) return false;
-      player.health = Math.min(player.maxHealth, player.health + GAME_CONFIG.loot.medkitHeal);
+      const heal = id === 'bandage' ? GAME_CONFIG.loot.bandageHeal : id === 'trauma_pouch' ? GAME_CONFIG.loot.traumaHeal : id === 'antiseptic' ? GAME_CONFIG.loot.antisepticHeal : GAME_CONFIG.loot.medkitHeal;
+      player.health = Math.min(player.maxHealth, player.health + heal);
       if (audio) audio.play('heal', 0.72, 0.02);
-      if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${GAME_CONFIG.loot.medkitHeal} HP`, '#58e076');
+      if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${heal} HP`, meta.color);
       return true;
     }
 
+    // 2. Stimpak (Stamina + Speed boost + small heal)
+    if (id === 'stimpak') {
+      player.stamina = player.maxStamina;
+      player.exhausted = false;
+      player.stimTimer = GAME_CONFIG.loot.stimpakDurationSec;
+      player.health = Math.min(player.maxHealth, player.health + GAME_CONFIG.loot.stimpakHeal);
+      if (audio) audio.play('heal', 0.72, 0.03);
+      if (effects) effects.spawnFloatingText(player.x, player.y - 24, 'STIMPAK BOOST!', meta.color);
+      return true;
+    }
+
+    // 3. Armor items (ONLY give Armor, NEVER give HP)
     if (id === 'armor_plate') {
       if (player.armor >= player.maxArmor) return false;
       player.armor = Math.min(player.maxArmor, player.armor + GAME_CONFIG.loot.armorPlateAmount);
       if (audio) audio.play('pickup', 0.65, 0.03);
-      if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${GAME_CONFIG.loot.armorPlateAmount} ARMOR`, '#6bc5ff');
+      if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${GAME_CONFIG.loot.armorPlateAmount} ARMOR`, meta.color);
+      return true;
+    }
+    if (id === 'combat_helmet') {
+      if (player.maxArmor < GAME_CONFIG.loot.helmetMaxArmor) player.maxArmor = GAME_CONFIG.loot.helmetMaxArmor;
+      if (player.armor >= player.maxArmor) return false;
+      player.armor = Math.min(player.maxArmor, player.armor + GAME_CONFIG.loot.helmetArmorAmount);
+      if (audio) audio.play('pickup', 0.65, 0.03);
+      if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${GAME_CONFIG.loot.helmetArmorAmount} ARMOR`, meta.color);
+      return true;
+    }
+    if (id === 'kevlar_vest') {
+      if (player.maxArmor < GAME_CONFIG.loot.kevlarMaxArmor) player.maxArmor = GAME_CONFIG.loot.kevlarMaxArmor;
+      if (player.armor >= player.maxArmor) return false;
+      player.armor = Math.min(player.maxArmor, player.armor + GAME_CONFIG.loot.kevlarArmorAmount);
+      if (audio) audio.play('pickup', 0.65, 0.03);
+      if (effects) effects.spawnFloatingText(player.x, player.y - 24, `+${GAME_CONFIG.loot.kevlarArmorAmount} ARMOR`, meta.color);
       return true;
     }
 
-    if (id === 'ammo_pack') {
+    // 4. Utility gear (Gas Mask / Night Vision)
+    if (id === 'gas_mask') {
+      player.gasMaskTimer = GAME_CONFIG.loot.gasMaskDurationSec;
+      if (audio) audio.play('pickup', 0.65, 0.03);
+      if (effects) effects.spawnFloatingText(player.x, player.y - 24, 'GAS MASK (60s)', meta.color);
+      return true;
+    }
+    if (id === 'night_vision') {
+      player.nightVisionTimer = GAME_CONFIG.loot.nightVisionDurationSec;
+      if (audio) audio.play('pickup', 0.65, 0.03);
+      if (effects) effects.spawnFloatingText(player.x, player.y - 24, 'NIGHT VISION (60s)', meta.color);
+      return true;
+    }
+
+    // 5. Ammo & Backpack items (NEVER give HP)
+    if (id === 'ammo_pack' || id === 'ammo_belt' || id === 'backpack') {
+      const mult = id === 'ammo_belt' ? 2 : 1;
       for (const slot of player.hotbar) {
         if (!slot) continue;
         const w = WEAPONS[slot.id];
         if (w && w.category === 'gun' && player.ammo[w.id]) {
-          const add = w.id === 'sniper' ? 8 : w.id === 'shotgun' ? 10 : 30;
-          player.ammo[w.id].reserve += add;
+          const baseAdd = w.id === 'sniper' || w.id === 'hunting_rifle' ? 8 : w.id === 'shotgun' || w.id === 'double_barrel' ? 10 : w.id === 'bow' || w.id === 'crossbow' ? 12 : 30;
+          player.ammo[w.id].reserve += baseAdd * mult;
         }
       }
+      if (id === 'backpack') player.backpackLevel += 1;
       if (audio) audio.play('pickup', 0.65, 0.04);
-      if (effects) effects.spawnFloatingText(player.x, player.y - 24, '+AMMO', '#ffd275');
+      const lbl = id === 'ammo_belt' ? '+BIG AMMO' : id === 'backpack' ? '+BACKPACK AMMO' : '+AMMO';
+      if (effects) effects.spawnFloatingText(player.x, player.y - 24, lbl, meta.color);
       return true;
     }
 
@@ -516,11 +647,13 @@ export class LootManager {
         ? this.nearestChest.kind === 'weapons_case' ? 'OPEN CASE' : 'OPEN'
         : this.nearestChest.kind === 'weapons_case' ? `[${keyLbl}] WEAPON CASE` : `[${keyLbl}] OPEN CHEST`;
       ctx.save();
-      ctx.font = 'bold 6px "Minecraftia", monospace';
+      ctx.font = '8px "Minecraftia", monospace';
       ctx.textAlign = 'center';
-      const tw = Math.max(40, label.length * 4.6 + 8);
+      const tw = Math.max(44, Math.ceil(ctx.measureText(label).width) + 8);
       ctx.fillStyle = 'rgba(7, 10, 18, 0.88)';
-      ctx.fillRect(cx - tw / 2, cy - 8, tw, 10);
+      ctx.fillRect(Math.round(cx - tw / 2), cy - 9, tw, 12);
+      ctx.fillStyle = '#0b0e12';
+      ctx.fillText(label, cx + 1, cy + 1);
       ctx.fillStyle = '#f2c14e';
       ctx.fillText(label, cx, cy);
       ctx.restore();

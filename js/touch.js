@@ -316,25 +316,27 @@ export class TouchControls {
 
   _updateMoveStick(cx, cy) {
     const maxR = 36 * this.scale;
-    let dx = cx - this.moveOrigin.x;
-    let dy = cy - this.moveOrigin.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist > maxR) {
-      dx = (dx / dist) * maxR;
-      dy = (dy / dist) * maxR;
-    }
+    const rawDx = cx - this.moveOrigin.x;
+    const rawDy = cy - this.moveOrigin.y;
+    const dist = Math.hypot(rawDx, rawDy);
+    const nx = dist > 0 ? rawDx / dist : 0;
+    const ny = dist > 0 ? rawDy / dist : 0;
+    const clampedDist = Math.min(dist, maxR);
+    const knobDx = nx * clampedDist;
+    const knobDy = ny * clampedDist;
+
     if (this.stickKnob) {
-      this.stickKnob.style.transform = `translate(calc(-50% + ${dx / this.scale}px), calc(-50% + ${dy / this.scale}px))`;
+      this.stickKnob.style.transform = `translate(calc(-50% + ${knobDx / this.scale}px), calc(-50% + ${knobDy / this.scale}px))`;
     }
     const deadzone = 5 * this.scale;
     if (dist < deadzone) {
       this.input.virtualMove = null;
     } else {
-      // True analog magnitude in [0..1]
+      // True analog magnitude in [0..1]; stays at full 1.0 when finger drags outside the stick circle
       const normMag = Math.min(1, (dist - deadzone) / Math.max(1, maxR - deadzone));
       this.input.virtualMove = {
-        x: (dx / dist) * normMag,
-        y: (dy / dist) * normMag,
+        x: nx * normMag,
+        y: ny * normMag,
       };
     }
   }

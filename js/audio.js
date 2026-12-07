@@ -278,16 +278,24 @@ export class AudioManager {
   playWeaponShot(weaponId, isLocal = true, wx = 0, wy = 0, lx = 0, ly = 0) {
     const map = {
       pistol: 'shot_pistol',
+      revolver: 'shot_pistol',
       shotgun: 'shot_shotgun',
+      double_barrel: 'shot_shotgun',
       ak_rifle: 'shot_rifle',
+      assault_rifle: 'shot_rifle',
       sniper: 'shot_sniper',
+      hunting_rifle: 'shot_sniper',
       smg: 'shot_smg',
     };
     const localVol = {
       pistol: 1.2,
+      revolver: 1.4,
       shotgun: 1.5,
+      double_barrel: 1.65,
       ak_rifle: 1.3,
+      assault_rifle: 1.3,
       sniper: 1.7,
+      hunting_rifle: 1.55,
       smg: 1.15,
     };
     const sfx = map[weaponId] || 'shot_pistol';

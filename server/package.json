@@ -1,7 +1,8 @@
 {
-  "name": "mini-survival-server",
+  "name": "riftline-ebadi-server",
   "version": "1.0.0",
-  "description": "Lightweight WebSocket multiplayer server for The Long Rain (Mini Survival)",
+  "description": "Lightweight WebSocket multiplayer server for RiftLine by Ebadi",
+  "author": "Ebadi",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

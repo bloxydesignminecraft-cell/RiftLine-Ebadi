@@ -1,7 +1,7 @@
 import { getItemIcon } from '../sprites.js?v=20';
 import { STRINGS } from '../strings.js?v=20';
 import { TILE_SIZE } from '../world/biomes.js?v=20';
-import { WEAPONS } from '../weapons.js?v=23';
+import { WEAPONS } from '../weapons.js?v=25';
 
 const PERSIAN_RE = /[\u0600-\u06FF]/;
 const IS_LOCALHOST = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -284,6 +284,14 @@ export class HUD {
             ? 'Press [R] to Reload'
             : '[LMB] Fire • [R] Reload';
         }
+      } else if (weapon.category === 'melee') {
+        if (this.weaponAmmoEl) {
+          this.weaponAmmoEl.classList.remove('low');
+          this.weaponAmmoEl.innerHTML = `<span class="ammo-res">MELEE</span>`;
+        }
+        if (this.reloadWrapEl) this.reloadWrapEl.classList.add('hidden');
+        if (this.ammoPipsEl) this.ammoPipsEl.classList.add('hidden');
+        if (this.weaponHintEl) this.weaponHintEl.textContent = '[LMB] Slash / Strike';
       } else {
         if (this.weaponAmmoEl) {
           this.weaponAmmoEl.classList.remove('low');

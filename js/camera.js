@@ -1,4 +1,4 @@
-import { GAME_CONFIG } from './config.js?v=20';
+import { GAME_CONFIG } from './config.js?v=25';
 
 /**
  * Fair-FOV pixel-art camera:
@@ -39,10 +39,10 @@ export class Camera {
     const vw = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
     const vh = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
 
-    const targetArea = GAME_CONFIG.camera.baseWidth * GAME_CONFIG.camera.baseHeight; // 57,600
-    // Constant logical world area across every aspect ratio & screen resolution
+    const targetArea = GAME_CONFIG.camera.baseWidth * GAME_CONFIG.camera.baseHeight; // ~102,240 (25% zoomed out)
+    // Constant logical world area across every aspect ratio & screen resolution (locked zoom)
     const rawScale = Math.sqrt((vw * vh) / targetArea);
-    this.scale = Math.max(1.5, Math.min(8, rawScale));
+    this.scale = Math.max(1.1, Math.min(8, rawScale));
 
     this.viewWidth = Math.max(120, Math.round(vw / this.scale));
     this.viewHeight = Math.max(120, Math.round(vh / this.scale));

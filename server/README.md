@@ -1,6 +1,6 @@
-# The Long Rain — Multiplayer Server (Node.js + ws)
+# RiftLine — Multiplayer Server (Node.js + ws)
 
-Authoritative WebSocket game server for **The Long Rain** supporting:
+Authoritative WebSocket game server for **RiftLine** by **Ebadi** supporting:
 - **Map 1 (`Outpost Alpha`) & Map 2 (`Dark Compound`)**: Timed/Kill-limit Free-For-All (FFA) rounds with live leaderboard, killstreaks, and automatic round reset.
 - **Map 3 (`Industrial Arena`)**: Co-op Zombies PvE mode with server-simulated waves, 6 zombie classes (including Rain Warden Boss every 5 waves), anti-PvP enforcement, downed/revive system, and Game Over reset.
 - **Authoritative Combat & Loot**: Server-side weapon damage, range, ammo, fire-rate, movement speed validation, chest respawning (60–90s), and ground loot synchronization.
